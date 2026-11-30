@@ -2,16 +2,15 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { HandHeartIcon, ShareIcon, XIcon } from "lucide-react";
 import { apiFetch } from "../../api/client";
-import { DIAS_SEMANA } from "../../constants/diasSemana";
-import { TURNOS } from "../../constants/turnos";
 import { useTelaLarga } from "../../hooks/useTelaLarga";
-import { formatarDataCurta, formatarMes, formatarTurno } from "../../utils/formatacao";
+import { formatarMes, formatarTurno } from "../../utils/formatacao";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { CelulaEscala, type ModoGestao } from "./components/CelulaEscala";
+import { celulaDaSecao, gradePorDia, type SecaoDia } from "./components/gradePorDia";
 import { ModalEditarNome, type PublicadorEmEdicao } from "./components/ModalEditarNome";
 import {
   ModalAdicionar,
@@ -36,31 +35,6 @@ import {
   type EnvioEscala,
   type EscalaGradeResponse,
 } from "./components/gradeEscala";
-
-interface CarrinhoGrade {
-  carrinhoId: number;
-  carrinhoNome: string;
-  carrinhoDataEspecial?: string | null;
-  celulas: CelulaGrade[];
-}
-
-function agruparPorCarrinho(celulas: CelulaGrade[]): CarrinhoGrade[] {
-  const carrinhos: CarrinhoGrade[] = [];
-  for (const celula of celulas) {
-    let carrinho = carrinhos.find((c) => c.carrinhoId === celula.carrinhoId);
-    if (!carrinho) {
-      carrinho = {
-        carrinhoId: celula.carrinhoId,
-        carrinhoNome: celula.carrinhoNome,
-        carrinhoDataEspecial: celula.carrinhoDataEspecial,
-        celulas: [],
-      };
-      carrinhos.push(carrinho);
-    }
-    carrinho.celulas.push(celula);
-  }
-  return carrinhos;
-}
 
 function pedeAtencao(c: CelulaGrade): boolean {
   return precisaAtencao(estadoVaga(c));
@@ -93,7 +67,7 @@ export default function EscalaFinal() {
   const [adicionando, setAdicionando] = useState<CelulaGrade | null>(null);
   const [editandoNome, setEditandoNome] = useState<PublicadorEmEdicao | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
-  const [diaPorCarrinho, setDiaPorCarrinho] = useState<Record<number, number>>({});
+  const [secaoEscolhida, setSecaoEscolhida] = useState<string | null>(null);
 
   useEffect(() => {
     if (!mes) {
@@ -208,7 +182,8 @@ export default function EscalaFinal() {
   const modo: ModoGestao = !selecionado ? "nenhum" : escolhendoDestino ? "destino" : "acoes";
   const chaveOrigem = selecionado ? chaveCelula(selecionado.celula) : null;
 
-  const carrinhos = agruparPorCarrinho(lista);
+  const secoes = gradePorDia(lista);
+  const secoesComVaga = secoes.filter((s) => s.celulas.length > 0);
   const pedidos = lista.flatMap((c) => c.publicadores);
   const incompletas = lista.filter((c) => estadoVaga(c) === "incompleta").length;
   const excedentes = lista.filter((c) => estadoVaga(c) === "excesso").length;
@@ -227,10 +202,6 @@ export default function EscalaFinal() {
   function escolherDestino(destino: CelulaGrade) {
     if (!selecionado) return;
     setMovimento({ pedido: selecionado.pedido, origem: selecionado.celula, destino });
-  }
-
-  function celulaDe(carrinho: CarrinhoGrade, dia: number, turnoId: number) {
-    return carrinho.celulas.find((c) => c.diaSemana === dia && c.turnoId === turnoId);
   }
 
   function renderCelula(celula: CelulaGrade | undefined) {
@@ -256,76 +227,90 @@ export default function EscalaFinal() {
     return celula !== undefined && modo !== "destino" && classeEstado(estadoVaga(celula));
   }
 
-  function renderTabela(carrinho: CarrinhoGrade) {
-    const turnos = TURNOS.filter((t) => carrinho.celulas.some((c) => c.turnoId === t.id));
+  function avisoDataEspecial(secao: SecaoDia) {
     return (
-      <div className="overflow-x-auto rounded-lg border border-border">
-        <Table className="min-w-[42rem] table-fixed tabular-nums">
-          <TableHeader>
-            <TableRow>
-              <TableHead className="w-24 border border-border">Turno</TableHead>
-              {DIAS_SEMANA.map((dia) => (
-                <TableHead key={dia.valor} className="border border-border">
-                  {dia.label}
-                </TableHead>
-              ))}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {turnos.map((turno) => (
-              <TableRow key={turno.id}>
-                <TableCell asChild>
-                  <th scope="row" className="bg-muted/60 p-2 text-left align-top text-sm font-semibold">
-                    {turno.horaInicio}–{turno.horaFim}
-                  </th>
-                </TableCell>
-                {DIAS_SEMANA.map((dia) => {
-                  const celula = celulaDe(carrinho, dia.valor, turno.id);
-                  return (
-                    <TableCell
-                      key={dia.valor}
-                      className={cn("p-1.5 align-top whitespace-normal", corDaVaga(celula))}
-                    >
-                      {renderCelula(celula)}
-                    </TableCell>
-                  );
-                })}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+      secao.dataEspecial && <p className="text-sm font-semibold text-muted-foreground">Somente nesta data</p>
     );
   }
 
-  function renderPorDia(carrinho: CarrinhoGrade) {
-    const diasComVaga = DIAS_SEMANA.filter((d) => carrinho.celulas.some((c) => c.diaSemana === d.valor));
-    const dia = diaPorCarrinho[carrinho.carrinhoId] ?? diasComVaga[0]?.valor;
-    const turnos = TURNOS.filter((t) => celulaDe(carrinho, dia, t.id));
-
+  /** Tela larga: uma grade por dia, turnos nas linhas e carrinhos nas colunas (como Compartilhar). */
+  function renderSecaoLarga(secao: SecaoDia) {
+    const idTitulo = `secao-${secao.chave}`;
     return (
-      <div className="flex flex-col gap-2">
-        <div role="group" aria-label={`Dia da semana — ${carrinho.carrinhoNome}`} className="grid grid-cols-5 gap-1">
-          {DIAS_SEMANA.map((d) => {
-            const celulasDoDia = carrinho.celulas.filter((c) => c.diaSemana === d.valor);
-            const atencao = celulasDoDia.filter(pedeAtencao).length;
-            const ativo = d.valor === dia;
+      <section key={secao.chave} aria-labelledby={idTitulo} className="flex flex-col gap-2">
+        <div className="flex flex-col gap-0.5">
+          <h2 id={idTitulo}>{secao.rotulo}</h2>
+          {avisoDataEspecial(secao)}
+        </div>
+        <div className="overflow-x-auto rounded-lg border border-border">
+          <Table className="table-fixed tabular-nums" style={{ minWidth: `${6 + secao.carrinhos.length * 10}rem` }}>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-24 border border-border">Turno</TableHead>
+                {secao.carrinhos.map((carrinho) => (
+                  <TableHead key={carrinho.carrinhoId} className="border border-border whitespace-normal">
+                    {carrinho.nome}
+                  </TableHead>
+                ))}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {secao.turnoIds.map((turnoId) => (
+                <TableRow key={turnoId}>
+                  <TableCell asChild>
+                    <th scope="row" className="bg-muted/60 p-2 text-left align-top text-sm font-semibold">
+                      {formatarTurno(turnoId)}
+                    </th>
+                  </TableCell>
+                  {secao.carrinhos.map((carrinho) => {
+                    const celula = celulaDaSecao(secao, carrinho.carrinhoId, turnoId);
+                    return (
+                      <TableCell
+                        key={carrinho.carrinhoId}
+                        className={cn("p-1.5 align-top whitespace-normal", celula ? corDaVaga(celula) : "bg-muted")}
+                      >
+                        {renderCelula(celula)}
+                      </TableCell>
+                    );
+                  })}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      </section>
+    );
+  }
+
+  /**
+   * Celular: um botão por dia da semana e por data especial; o dia escolhido mostra um bloco por
+   * turno, com uma linha por carrinho que tem a vaga. Trocar de dia não desfaz a seleção, para
+   * mover alguém para outro dia.
+   */
+  function renderCelular() {
+    const secao = secoes.find((s) => s.chave === secaoEscolhida && s.celulas.length > 0) ?? secoesComVaga[0];
+    return (
+      <div className="flex flex-col gap-3">
+        <div role="group" aria-label="Dia da escala" className="grid grid-cols-5 gap-1">
+          {secoes.map((s) => {
+            const atencao = s.celulas.filter(pedeAtencao).length;
+            const ativo = s.chave === secao.chave;
             return (
               <button
-                key={d.valor}
+                key={s.chave}
                 type="button"
                 aria-pressed={ativo}
-                aria-label={`${d.label}${
+                aria-label={`${s.rotulo}${
                   atencao > 0 ? `, ${atencao} ${atencao === 1 ? "vaga precisa" : "vagas precisam"} de atenção` : ""
                 }`}
-                disabled={celulasDoDia.length === 0}
-                onClick={() => setDiaPorCarrinho((atual) => ({ ...atual, [carrinho.carrinhoId]: d.valor }))}
+                disabled={s.celulas.length === 0}
+                onClick={() => setSecaoEscolhida(s.chave)}
                 className={cn(
-                  "relative flex h-11 cursor-pointer items-center justify-center rounded-md border border-border-strong bg-card text-[0.95rem] font-semibold outline-none focus-visible:ring-[3px] focus-visible:ring-primary/50 disabled:cursor-not-allowed disabled:opacity-40",
+                  "relative flex h-11 cursor-pointer items-center justify-center rounded-md border border-border-strong bg-card text-[0.95rem] font-semibold tabular-nums outline-none focus-visible:ring-[3px] focus-visible:ring-primary/50 disabled:cursor-not-allowed disabled:opacity-40",
                   ativo && "border-primary bg-primary text-primary-foreground",
                 )}
               >
-                {d.curto}
+                {s.curto}
                 {atencao > 0 && (
                   <span
                     aria-hidden
@@ -336,22 +321,34 @@ export default function EscalaFinal() {
             );
           })}
         </div>
-        <ul className="list-none overflow-hidden rounded-lg border border-border bg-card p-0">
-          {turnos.map((turno) => {
-            const celula = celulaDe(carrinho, dia, turno.id)!;
-            return (
-              <li
-                key={turno.id}
-                className={cn("flex gap-3 border-t border-border p-2.5 first:border-t-0", corDaVaga(celula))}
-              >
-                <span className="w-[6.5rem] shrink-0 pt-2.5 text-sm font-semibold tabular-nums">
-                  {formatarTurno(turno.id)}
-                </span>
-                <div className="min-w-0 flex-1">{renderCelula(celula)}</div>
-              </li>
-            );
-          })}
-        </ul>
+        {secao.dataEspecial && (
+          <p className="text-sm font-semibold text-muted-foreground">{secao.rotulo} — somente nesta data</p>
+        )}
+        {secao.turnoIds.map((turnoId) => {
+          const idTitulo = `turno-${secao.chave}-${turnoId}`;
+          return (
+            <section key={turnoId} aria-labelledby={idTitulo} className="flex flex-col gap-1">
+              <h2 id={idTitulo} className="text-base font-semibold tabular-nums">
+                {formatarTurno(turnoId)}
+              </h2>
+              <ul className="list-none overflow-hidden rounded-lg border border-border bg-card p-0">
+                {secao.carrinhos.map((carrinho) => {
+                  const celula = celulaDaSecao(secao, carrinho.carrinhoId, turnoId);
+                  if (!celula) return null;
+                  return (
+                    <li
+                      key={carrinho.carrinhoId}
+                      className={cn("flex gap-3 border-t border-border p-2.5 first:border-t-0", corDaVaga(celula))}
+                    >
+                      <span className="w-[6.5rem] shrink-0 pt-2.5 text-sm font-semibold break-words">{carrinho.nome}</span>
+                      <div className="min-w-0 flex-1">{renderCelula(celula)}</div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          );
+        })}
       </div>
     );
   }
@@ -396,19 +393,7 @@ export default function EscalaFinal() {
         {aviso}
       </p>
 
-      {carrinhos.map((carrinho) => (
-        <section key={carrinho.carrinhoId} className="flex flex-col gap-2">
-          <div className="flex flex-col gap-0.5">
-            <h2>{carrinho.carrinhoNome}</h2>
-            {carrinho.carrinhoDataEspecial && (
-              <p className="text-sm font-semibold text-muted-foreground">
-                Somente em {formatarDataCurta(carrinho.carrinhoDataEspecial)}
-              </p>
-            )}
-          </div>
-          {telaLarga ? renderTabela(carrinho) : renderPorDia(carrinho)}
-        </section>
-      ))}
+      {telaLarga ? secoesComVaga.map(renderSecaoLarga) : renderCelular()}
 
       {selecionado && (
         <>

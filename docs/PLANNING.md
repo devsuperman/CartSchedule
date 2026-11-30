@@ -117,9 +117,17 @@ não dá para estar em dois lugares ao mesmo tempo.
    futura).
 4. Toda a gestão é feita na **tela da Escala** (usada em celular e
    tablet, por toque). Ela mostra um **resumo geral** (total de pedidos,
-   vagas com 1 pessoa e vagas com excesso) e, **um bloco por carrinho**, as
-   vagas dele (no celular, um seletor de dia e a lista de turnos daquele
-   dia; a partir de 768 px, uma grade Turno × Dia) — **todas as vagas configuradas
+   vagas com 1 pessoa e vagas com excesso) e as vagas na mesma ordem da
+   imagem de compartilhar, **dia → turno → carrinho**: uma seção por dia da
+   semana, com os turnos nas linhas e os carrinhos nas colunas (as mesmas
+   colunas, na mesma ordem, em todos os dias), e depois uma seção por data
+   especial (regra 10a), só com os carrinhos daquela data. A partir de
+   768 px as seções vêm empilhadas, uma grade turno × carrinho cada; no
+   celular, um botão por dia (Seg a Sex e um por data especial, com um
+   ponto vermelho quando alguma vaga do dia pede atenção) e, para o dia
+   escolhido, um bloco por turno com uma linha por carrinho que tem a vaga.
+   Na grade, carrinho sem aquele turno naquele dia fica em cinza, sem
+   ações. São **todas as vagas configuradas
    dos carrinhos ativos, inclusive as vazias**, e também qualquer vaga que
    ainda tenha pedidos (de turno removido ou carrinho desativado), cada uma
    colorida pelo estado (regra 1): sem cor se vazia, verde se completa,
