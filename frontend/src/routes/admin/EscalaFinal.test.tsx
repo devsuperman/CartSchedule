@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { apiFetch, ApiError } from "../../api/client";
 import EscalaFinal from "./EscalaFinal";
@@ -91,13 +91,14 @@ async function renderTela() {
   return userEvent.setup();
 }
 
-function carrinho(nome: string) {
-  return screen.getByRole("heading", { name: nome }).closest("section") as HTMLElement;
+/** Botão de dia no celular (um por dia da semana e um por data especial). */
+function dia(nome: string | RegExp) {
+  return within(screen.getByRole("group", { name: "Dia da escala" })).getByRole("button", { name: nome });
 }
 
-/** Linha de um turno no layout de celular (lista do dia escolhido). */
-function linhaTurno(nomeCarrinho: string, turno: string) {
-  return within(carrinho(nomeCarrinho)).getByText(turno).closest("li") as HTMLElement;
+/** Vaga no celular: a linha do carrinho dentro do bloco do turno, no dia escolhido. */
+function vaga(nomeCarrinho: string, turno: string) {
+  return within(screen.getByRole("region", { name: turno })).getByText(nomeCarrinho).closest("li") as HTMLElement;
 }
 
 function barraDeAcoes() {
@@ -116,9 +117,9 @@ describe("EscalaFinal (gestão da escala)", () => {
     expect(screen.getByText("Vagas com 1 pessoa").nextSibling).toHaveTextContent("2");
     expect(screen.getByText("Vagas com excesso").nextSibling).toHaveTextContent("1");
 
-    const vazia = linhaTurno("Carrinho 01", "10:00–12:00");
-    const excesso = linhaTurno("Carrinho 01", "08:00–10:00");
-    const umaPessoa = linhaTurno("Carrinho 02", "06:00–08:00");
+    const vazia = vaga("Carrinho 01", "10:00–12:00");
+    const excesso = vaga("Carrinho 01", "08:00–10:00");
+    const umaPessoa = vaga("Carrinho 02", "06:00–08:00");
     expect(within(vazia).getByText("vaga vazia")).toHaveClass("sr-only");
     expect(vazia).not.toHaveClass("bg-destructive-muted");
     expect(vazia).not.toHaveClass("bg-success-muted");
@@ -130,20 +131,28 @@ describe("EscalaFinal (gestão da escala)", () => {
       expect(screen.queryByText(texto)).not.toBeInTheDocument();
     }
 
-    // Ponto vermelho nos dias com vaga que pede atenção.
-    expect(within(carrinho("Carrinho 01")).getByRole("button", { name: "Segunda-feira, 1 vaga precisa de atenção" })).toBeInTheDocument();
-    await user.click(within(carrinho("Carrinho 01")).getByRole("button", { name: "Terça-feira" }));
-    const completa = linhaTurno("Carrinho 01", "08:00–10:00");
+    // Abre no primeiro dia com vagas; ponto vermelho somando todos os carrinhos do dia.
+    expect(dia("Segunda-feira, 3 vagas precisam de atenção")).toHaveAttribute("aria-pressed", "true");
+    // Um bloco por turno do dia, com uma linha por carrinho que tem a vaga.
+    const turno08 = screen.getByRole("region", { name: "08:00–10:00" });
+    expect(within(turno08).getAllByRole("listitem").map((li) => li.firstChild?.textContent)).toEqual([
+      "Carrinho 01",
+      "Carrinho 02",
+    ]);
+    expect(within(screen.getByRole("region", { name: "06:00–08:00" })).queryByText("Carrinho 01")).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Carrinho 01" })).not.toBeInTheDocument();
+    await user.click(dia("Terça-feira"));
+    const completa = vaga("Carrinho 01", "08:00–10:00");
     expect(within(completa).getByText("vaga completa")).toHaveClass("sr-only");
     expect(completa).toHaveClass("bg-success-muted");
     // Quinta não tem vaga no Carrinho 01.
-    expect(within(carrinho("Carrinho 01")).getByRole("button", { name: "Quinta-feira" })).toBeDisabled();
+    expect(dia("Quinta-feira")).toBeDisabled();
   });
 
   it("tocar num nome abre a barra com Mover em destaque, sem Cancelar; Fechar só tira a seleção", async () => {
     const user = await renderTela();
 
-    await user.click(within(linhaTurno("Carrinho 01", "08:00–10:00")).getByRole("button", { name: "Ana" }));
+    await user.click(within(vaga("Carrinho 01", "08:00–10:00")).getByRole("button", { name: "Ana" }));
 
     const barra = barraDeAcoes();
     expect(within(barra).getByText("Carrinho 01, Segunda-feira, 08:00–10:00 · 2 pedidos nesta escala")).toBeInTheDocument();
@@ -163,7 +172,7 @@ describe("EscalaFinal (gestão da escala)", () => {
     expect(screen.queryByRole("region", { name: "Ações do pedido selecionado" })).not.toBeInTheDocument();
 
     // Tocar de novo no mesmo nome também tira a seleção.
-    const ana = within(linhaTurno("Carrinho 01", "08:00–10:00")).getByRole("button", { name: "Ana" });
+    const ana = within(vaga("Carrinho 01", "08:00–10:00")).getByRole("button", { name: "Ana" });
     await user.click(ana);
     await user.click(ana);
     expect(screen.queryByRole("region", { name: "Ações do pedido selecionado" })).not.toBeInTheDocument();
@@ -174,7 +183,7 @@ describe("EscalaFinal (gestão da escala)", () => {
   it("move para uma vaga vazia: toca em Mover, na vaga e confirma", async () => {
     const user = await renderTela();
 
-    await user.click(within(linhaTurno("Carrinho 01", "08:00–10:00")).getByRole("button", { name: "Caio" }));
+    await user.click(within(vaga("Carrinho 01", "08:00–10:00")).getByRole("button", { name: "Caio" }));
     await user.click(within(barraDeAcoes()).getByRole("button", { name: "Mover" }));
     expect(within(barraDeAcoes()).getByText("Toque na vaga para onde Caio vai.")).toBeInTheDocument();
 
@@ -193,10 +202,10 @@ describe("EscalaFinal (gestão da escala)", () => {
       body: JSON.stringify({ carrinhoId: 1, diaSemana: 1, turnoId: 3 }),
     });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(within(linhaTurno("Carrinho 01", "10:00–12:00")).getByRole("button", { name: "Caio" })).toBeInTheDocument();
-    expect(within(linhaTurno("Carrinho 01", "08:00–10:00")).queryByRole("button", { name: "Caio" })).not.toBeInTheDocument();
-    expect(within(linhaTurno("Carrinho 01", "08:00–10:00")).getByText("vaga completa")).toBeInTheDocument();
-    expect(linhaTurno("Carrinho 01", "08:00–10:00")).toHaveClass("bg-success-muted");
+    expect(within(vaga("Carrinho 01", "10:00–12:00")).getByRole("button", { name: "Caio" })).toBeInTheDocument();
+    expect(within(vaga("Carrinho 01", "08:00–10:00")).queryByRole("button", { name: "Caio" })).not.toBeInTheDocument();
+    expect(within(vaga("Carrinho 01", "08:00–10:00")).getByText("vaga completa")).toBeInTheDocument();
+    expect(vaga("Carrinho 01", "08:00–10:00")).toHaveClass("bg-success-muted");
     expect(screen.getByRole("status")).toHaveTextContent("Caio agora está em Carrinho 01, Segunda-feira, 10:00–12:00.");
     expect(screen.queryByRole("region", { name: "Ações do pedido selecionado" })).not.toBeInTheDocument();
   });
@@ -204,10 +213,10 @@ describe("EscalaFinal (gestão da escala)", () => {
   it("move para outro dia numa vaga completa: avisa do excesso, mas deixa mover", async () => {
     const user = await renderTela();
 
-    await user.click(within(linhaTurno("Carrinho 01", "08:00–10:00")).getByRole("button", { name: "Bia" }));
+    await user.click(within(vaga("Carrinho 01", "08:00–10:00")).getByRole("button", { name: "Bia" }));
     await user.click(within(barraDeAcoes()).getByRole("button", { name: "Mover" }));
     // A seleção continua ao trocar de dia.
-    await user.click(within(carrinho("Carrinho 01")).getByRole("button", { name: "Terça-feira" }));
+    await user.click(dia("Terça-feira"));
     await user.click(screen.getByRole("button", { name: "Mover para Carrinho 01, Terça-feira, 08:00–10:00 (fica com excesso)" }));
 
     const modal = screen.getByRole("dialog", { name: "Mover Bia?" });
@@ -215,16 +224,16 @@ describe("EscalaFinal (gestão da escala)", () => {
     await user.click(within(modal).getByRole("button", { name: "Mover" }));
 
     expect(chamadas("PATCH")).toHaveLength(1);
-    expect(within(linhaTurno("Carrinho 01", "08:00–10:00")).getByText("vaga com excesso")).toBeInTheDocument();
+    expect(within(vaga("Carrinho 01", "08:00–10:00")).getByText("vaga com excesso")).toBeInTheDocument();
   });
 
   it("avisa quando a vaga de origem fica com uma pessoa só", async () => {
     const user = await renderTela();
 
-    await user.click(within(carrinho("Carrinho 01")).getByRole("button", { name: "Terça-feira" }));
-    await user.click(within(linhaTurno("Carrinho 01", "08:00–10:00")).getByRole("button", { name: "Fabi" }));
+    await user.click(dia("Terça-feira"));
+    await user.click(within(vaga("Carrinho 01", "08:00–10:00")).getByRole("button", { name: "Fabi" }));
     await user.click(within(barraDeAcoes()).getByRole("button", { name: "Mover" }));
-    await user.click(within(carrinho("Carrinho 01")).getByRole("button", { name: /^Segunda-feira/ }));
+    await user.click(dia(/^Segunda-feira/));
     await user.click(screen.getByRole("button", { name: /^Mover para Carrinho 01, Segunda-feira, 10:00–12:00/ }));
 
     expect(screen.getByRole("dialog", { name: "Mover Fabi?" })).toHaveTextContent(
@@ -235,12 +244,12 @@ describe("EscalaFinal (gestão da escala)", () => {
   it("vaga não configurada não vira destino e a de origem fica marcada", async () => {
     const user = await renderTela();
 
-    await user.click(within(linhaTurno("Carrinho 02", "06:00–08:00")).getByRole("button", { name: "Dani" }));
+    await user.click(within(vaga("Carrinho 02", "06:00–08:00")).getByRole("button", { name: "Dani" }));
     await user.click(within(barraDeAcoes()).getByRole("button", { name: "Mover" }));
 
     expect(screen.queryByRole("button", { name: /^Mover para Carrinho 02, Segunda-feira, 08:00–10:00/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Mover para Carrinho 02, Segunda-feira, 06:00–08:00/ })).not.toBeInTheDocument();
-    expect(within(linhaTurno("Carrinho 02", "06:00–08:00")).getByText("sai daqui")).toBeInTheDocument();
+    expect(within(vaga("Carrinho 02", "06:00–08:00")).getByText("sai daqui")).toBeInTheDocument();
   });
 
   it("duplicidade (409) aparece no modal e nada muda", async () => {
@@ -251,7 +260,7 @@ describe("EscalaFinal (gestão da escala)", () => {
     });
     const user = await renderTela();
 
-    await user.click(within(linhaTurno("Carrinho 01", "08:00–10:00")).getByRole("button", { name: "Ana" }));
+    await user.click(within(vaga("Carrinho 01", "08:00–10:00")).getByRole("button", { name: "Ana" }));
     await user.click(within(barraDeAcoes()).getByRole("button", { name: "Mover" }));
     await user.click(screen.getByRole("button", { name: "Mover para Carrinho 01, Segunda-feira, 10:00–12:00 (fica com 1 pessoa)" }));
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Mover" }));
@@ -259,7 +268,7 @@ describe("EscalaFinal (gestão da escala)", () => {
     expect(within(screen.getByRole("dialog")).getByText("Ana já tem um pedido nessa vaga.")).toBeInTheDocument();
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Voltar" }));
     // Continua escolhendo o destino, com a Ana ainda na vaga de origem.
-    const origem = linhaTurno("Carrinho 01", "08:00–10:00");
+    const origem = vaga("Carrinho 01", "08:00–10:00");
     expect(within(origem).getByText("Ana")).toBeInTheDocument();
     expect(within(origem).getByText("sai daqui")).toBeInTheDocument();
   });
@@ -267,29 +276,29 @@ describe("EscalaFinal (gestão da escala)", () => {
   it("Excluir pede confirmação, apaga e atualiza a contagem de apoio da pessoa", async () => {
     const user = await renderTela();
 
-    await user.click(within(linhaTurno("Carrinho 01", "08:00–10:00")).getByRole("button", { name: "Ana" }));
+    await user.click(within(vaga("Carrinho 01", "08:00–10:00")).getByRole("button", { name: "Ana" }));
     await user.click(within(barraDeAcoes()).getByRole("button", { name: "Excluir pedido" }));
     const modal = screen.getByRole("dialog", { name: "Excluir pedido?" });
     expect(modal).toHaveTextContent("Ana — Carrinho 01, Segunda-feira, 08:00–10:00. Isso não pode ser desfeito.");
     await user.click(within(modal).getByRole("button", { name: "Excluir" }));
 
     expect(mockApiFetch).toHaveBeenCalledWith("/api/admin/solicitacoes/1", { method: "DELETE" });
-    expect(within(linhaTurno("Carrinho 01", "08:00–10:00")).queryByRole("button", { name: "Ana" })).not.toBeInTheDocument();
+    expect(within(vaga("Carrinho 01", "08:00–10:00")).queryByRole("button", { name: "Ana" })).not.toBeInTheDocument();
 
-    await user.click(within(carrinho("Carrinho 01")).getByRole("button", { name: "Terça-feira" }));
-    await user.click(within(linhaTurno("Carrinho 01", "08:00–10:00")).getByRole("button", { name: "Ana" }));
+    await user.click(dia("Terça-feira"));
+    await user.click(within(vaga("Carrinho 01", "08:00–10:00")).getByRole("button", { name: "Ana" }));
     expect(within(barraDeAcoes()).getByText(/· 1 pedido nesta escala$/)).toBeInTheDocument();
   });
 
   it("Voltar no modal de exclusão não apaga nada", async () => {
     const user = await renderTela();
 
-    await user.click(within(linhaTurno("Carrinho 01", "08:00–10:00")).getByRole("button", { name: "Bia" }));
+    await user.click(within(vaga("Carrinho 01", "08:00–10:00")).getByRole("button", { name: "Bia" }));
     await user.click(within(barraDeAcoes()).getByRole("button", { name: "Excluir pedido" }));
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Voltar" }));
 
     expect(chamadas("DELETE")).toHaveLength(0);
-    expect(within(linhaTurno("Carrinho 01", "08:00–10:00")).getByRole("button", { name: "Bia" })).toBeInTheDocument();
+    expect(within(vaga("Carrinho 01", "08:00–10:00")).getByRole("button", { name: "Bia" })).toBeInTheDocument();
   });
 
   it("adiciona um publicador existente, buscando pelo nome, tocando no + de uma vaga", async () => {
@@ -309,7 +318,7 @@ describe("EscalaFinal (gestão da escala)", () => {
       body: JSON.stringify({ publicadorId: "gil", carrinhoId: 1, diaSemana: 1, turnoId: 3 }),
     });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(within(linhaTurno("Carrinho 01", "10:00–12:00")).getByRole("button", { name: "Gil Souza" })).toBeInTheDocument();
+    expect(within(vaga("Carrinho 01", "10:00–12:00")).getByRole("button", { name: "Gil Souza" })).toBeInTheDocument();
     expect(screen.getByText("Pedidos").nextSibling).toHaveTextContent("8");
     expect(screen.getByText("Vagas com 1 pessoa").nextSibling).toHaveTextContent("3");
   });
@@ -334,7 +343,7 @@ describe("EscalaFinal (gestão da escala)", () => {
   it("quem já está na vaga aparece desabilitado", async () => {
     const user = await renderTela();
 
-    await user.click(within(linhaTurno("Carrinho 01", "08:00–10:00")).getByRole("button", { name: /^Adicionar pessoa/ }));
+    await user.click(within(vaga("Carrinho 01", "08:00–10:00")).getByRole("button", { name: /^Adicionar pessoa/ }));
     const modal = screen.getByRole("dialog", { name: "Adicionar pessoa" });
 
     expect(await within(modal).findByRole("button", { name: /Bia.*Já está nessa vaga/ })).toBeDisabled();
@@ -343,7 +352,7 @@ describe("EscalaFinal (gestão da escala)", () => {
   it("adicionar numa vaga completa avisa do excesso, a não ser que a pessoa seja criança ou idoso", async () => {
     const user = await renderTela();
 
-    await user.click(within(carrinho("Carrinho 01")).getByRole("button", { name: "Terça-feira" }));
+    await user.click(dia("Terça-feira"));
     await user.click(screen.getByRole("button", { name: "Adicionar pessoa em Carrinho 01, Terça-feira, 08:00–10:00" }));
     const modal = screen.getByRole("dialog", { name: "Adicionar pessoa" });
     await user.click(await within(modal).findByRole("button", { name: /Gil Souza/ }));
@@ -353,10 +362,10 @@ describe("EscalaFinal (gestão da escala)", () => {
     expect(modal).not.toHaveTextContent("ficará com excesso");
     await user.click(within(modal).getByRole("button", { name: "Adicionar" }));
 
-    const vaga = linhaTurno("Carrinho 01", "08:00–10:00");
-    expect(within(vaga).getByRole("button", { name: "Vó Lia (criança ou idoso)" })).toBeInTheDocument();
-    expect(within(vaga).getByText("vaga completa")).toBeInTheDocument();
-    expect(vaga).toHaveClass("bg-success-muted");
+    const completa = vaga("Carrinho 01", "08:00–10:00");
+    expect(within(completa).getByRole("button", { name: "Vó Lia (criança ou idoso)" })).toBeInTheDocument();
+    expect(within(completa).getByText("vaga completa")).toBeInTheDocument();
+    expect(completa).toHaveClass("bg-success-muted");
   });
 
   it("duplicidade (409) ao adicionar aparece no modal", async () => {
@@ -386,16 +395,16 @@ describe("EscalaFinal (gestão da escala)", () => {
   it("Editar pessoa renomeia todos os pedidos da pessoa", async () => {
     const user = await renderTela();
 
-    await user.click(within(linhaTurno("Carrinho 01", "08:00–10:00")).getByRole("button", { name: "Ana" }));
+    await user.click(within(vaga("Carrinho 01", "08:00–10:00")).getByRole("button", { name: "Ana" }));
     await user.click(within(barraDeAcoes()).getByRole("button", { name: "Editar pessoa" }));
     const campo = screen.getByRole("textbox", { name: "Nome do publicador" });
     await user.clear(campo);
     await user.type(campo, "Ana Paula");
     await user.click(screen.getByRole("button", { name: "Salvar" }));
 
-    expect(within(linhaTurno("Carrinho 01", "08:00–10:00")).getByRole("button", { name: "Ana Paula" })).toBeInTheDocument();
-    await user.click(within(carrinho("Carrinho 01")).getByRole("button", { name: "Terça-feira" }));
-    expect(within(linhaTurno("Carrinho 01", "08:00–10:00")).getByRole("button", { name: "Ana Paula" })).toBeInTheDocument();
+    expect(within(vaga("Carrinho 01", "08:00–10:00")).getByRole("button", { name: "Ana Paula" })).toBeInTheDocument();
+    await user.click(dia("Terça-feira"));
+    expect(within(vaga("Carrinho 01", "08:00–10:00")).getByRole("button", { name: "Ana Paula" })).toBeInTheDocument();
     expect(mockApiFetch).toHaveBeenCalledWith("/api/admin/publicadores/ana", {
       method: "PUT",
       body: JSON.stringify({ nome: "Ana Paula", criancaOuIdoso: false }),
@@ -404,9 +413,9 @@ describe("EscalaFinal (gestão da escala)", () => {
 
   it("marcar criança ou idoso deixa a 3ª pessoa completar a vaga e muda o destino ao mover", async () => {
     const user = await renderTela();
-    const vaga = () => linhaTurno("Carrinho 01", "08:00–10:00");
+    const vagaDoCaio = () => vaga("Carrinho 01", "08:00–10:00");
 
-    await user.click(within(vaga()).getByRole("button", { name: "Caio" }));
+    await user.click(within(vagaDoCaio()).getByRole("button", { name: "Caio" }));
     await user.click(within(barraDeAcoes()).getByRole("button", { name: "Editar pessoa" }));
     const modal = screen.getByRole("dialog", { name: "Editar pessoa" });
     await user.click(within(modal).getByRole("checkbox", { name: "Criança ou idoso (pode ser a 3ª pessoa da vaga)" }));
@@ -416,33 +425,90 @@ describe("EscalaFinal (gestão da escala)", () => {
       method: "PUT",
       body: JSON.stringify({ nome: "Caio", criancaOuIdoso: true }),
     });
-    expect(within(vaga()).getByRole("button", { name: "Caio (criança ou idoso)" })).toBeInTheDocument();
-    expect(within(vaga()).getByText("vaga completa")).toBeInTheDocument();
-    expect(vaga()).toHaveClass("bg-success-muted");
+    expect(within(vagaDoCaio()).getByRole("button", { name: "Caio (criança ou idoso)" })).toBeInTheDocument();
+    expect(within(vagaDoCaio()).getByText("vaga completa")).toBeInTheDocument();
+    expect(vagaDoCaio()).toHaveClass("bg-success-muted");
     expect(screen.getByText("Vagas com excesso").nextSibling).toHaveTextContent("0");
     expect(within(barraDeAcoes()).getByText("criança ou idoso")).toBeInTheDocument();
 
     // Movendo o Caio para uma vaga com 2, ela fica completa, sem aviso de excesso.
     await user.click(within(barraDeAcoes()).getByRole("button", { name: "Mover" }));
-    await user.click(within(carrinho("Carrinho 01")).getByRole("button", { name: "Terça-feira" }));
+    await user.click(dia("Terça-feira"));
     const destino = screen.getByRole("button", { name: "Mover para Carrinho 01, Terça-feira, 08:00–10:00 (fica completa)" });
     expect(destino).toHaveClass("bg-success-muted");
     await user.click(destino);
     expect(screen.getByRole("dialog", { name: "Mover Caio?" })).not.toHaveTextContent("excesso");
   });
 
-  it("no tablet mostra a grade Turno × Dia", async () => {
-    vi.stubGlobal("matchMedia", (query: string) => ({
-      matches: true,
-      media: query,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-    }));
-    await renderTela();
+  describe("no tablet", () => {
+    beforeEach(() => {
+      vi.stubGlobal("matchMedia", (query: string) => ({
+        matches: true,
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }));
+    });
 
-    const tabela = within(carrinho("Carrinho 01")).getByRole("table");
-    expect(within(tabela).getByRole("columnheader", { name: "Sexta-feira" })).toBeInTheDocument();
-    expect(within(tabela).getAllByRole("button", { name: "Ana" })).toHaveLength(2);
+    function grade(dia: string) {
+      return within(screen.getByRole("region", { name: dia })).getByRole("table");
+    }
+
+    function celulaDa(tabela: HTMLElement, turno: string, coluna: number) {
+      const linha = within(tabela).getByRole("rowheader", { name: turno }).closest("tr") as HTMLElement;
+      return within(linha).getAllByRole("cell")[coluna];
+    }
+
+    it("mostra uma grade por dia com vaga, turnos nas linhas e os mesmos carrinhos nas colunas", async () => {
+      await renderTela();
+
+      expect(screen.getAllByRole("table")).toHaveLength(2);
+      expect(screen.queryByRole("region", { name: "Quarta-feira" })).not.toBeInTheDocument();
+      for (const dia of ["Segunda-feira", "Terça-feira"]) {
+        expect(within(grade(dia)).getAllByRole("columnheader").map((th) => th.textContent)).toEqual([
+          "Turno",
+          "Carrinho 01",
+          "Carrinho 02",
+        ]);
+      }
+      expect(within(grade("Segunda-feira")).getAllByRole("rowheader").map((th) => th.textContent)).toEqual([
+        "06:00–08:00",
+        "08:00–10:00",
+        "10:00–12:00",
+      ]);
+
+      const excesso = celulaDa(grade("Segunda-feira"), "08:00–10:00", 0);
+      expect(within(excesso).getAllByRole("button", { name: /Ana|Bia|Caio/ })).toHaveLength(3);
+      expect(excesso).toHaveClass("bg-destructive-muted");
+      expect(celulaDa(grade("Terça-feira"), "08:00–10:00", 0)).toHaveClass("bg-success-muted");
+
+      // Carrinho 01 não tem 06–08 na Segunda; Carrinho 02 não tem vaga na Terça: cinza, sem +.
+      for (const naoConfigurada of [
+        celulaDa(grade("Segunda-feira"), "06:00–08:00", 0),
+        celulaDa(grade("Terça-feira"), "08:00–10:00", 1),
+      ]) {
+        expect(within(naoConfigurada).getByLabelText("Sem vaga")).toBeInTheDocument();
+        expect(within(naoConfigurada).queryByRole("button")).not.toBeInTheDocument();
+        expect(naoConfigurada).toHaveClass("bg-muted");
+      }
+    });
+
+    it("move para outro carrinho no mesmo horário tocando na célula ao lado", async () => {
+      const user = await renderTela();
+
+      await user.click(within(celulaDa(grade("Segunda-feira"), "06:00–08:00", 1)).getByRole("button", { name: "Dani" }));
+      await user.click(within(barraDeAcoes()).getByRole("button", { name: "Mover" }));
+      const naoConfigurada = celulaDa(grade("Segunda-feira"), "06:00–08:00", 0);
+      expect(within(naoConfigurada).queryByRole("button")).not.toBeInTheDocument();
+      await user.click(
+        within(celulaDa(grade("Segunda-feira"), "10:00–12:00", 0)).getByRole("button", {
+          name: "Mover para Carrinho 01, Segunda-feira, 10:00–12:00 (fica com 1 pessoa)",
+        }),
+      );
+      await user.click(within(screen.getByRole("dialog", { name: "Mover Dani?" })).getByRole("button", { name: "Mover" }));
+
+      expect(within(celulaDa(grade("Segunda-feira"), "10:00–12:00", 0)).getByRole("button", { name: "Dani" })).toBeInTheDocument();
+    });
   });
 });
 
@@ -578,7 +644,7 @@ describe("EscalaFinal — mesma pessoa em dois carrinhos no mesmo horário", () 
   it("mover para o horário em que a pessoa já está em outro carrinho só avisa, e deixa mover", async () => {
     const user = await renderTela();
 
-    await user.click(within(linhaTurno("Carrinho 01", "10:00–12:00")).getByRole("button", { name: "Ana" }));
+    await user.click(within(vaga("Carrinho 01", "10:00–12:00")).getByRole("button", { name: "Ana" }));
     await user.click(within(barraDeAcoes()).getByRole("button", { name: "Mover" }));
     await user.click(screen.getByRole("button", { name: /^Mover para Carrinho 02, Segunda-feira, 08:00–10:00/ }));
 
@@ -591,7 +657,7 @@ describe("EscalaFinal — mesma pessoa em dois carrinhos no mesmo horário", () 
   it("mover o próprio pedido para outro carrinho no mesmo horário não avisa", async () => {
     const user = await renderTela();
 
-    await user.click(within(linhaTurno("Carrinho 01", "08:00–10:00")).getByRole("button", { name: "Ana" }));
+    await user.click(within(vaga("Carrinho 01", "08:00–10:00")).getByRole("button", { name: "Ana" }));
     await user.click(within(barraDeAcoes()).getByRole("button", { name: "Mover" }));
     await user.click(screen.getByRole("button", { name: /^Mover para Carrinho 02, Segunda-feira, 08:00–10:00/ }));
 
@@ -610,5 +676,178 @@ describe("EscalaFinal — mesma pessoa em dois carrinhos no mesmo horário", () 
     expect(modal).toHaveTextContent(AVISO);
     await user.click(within(modal).getByRole("button", { name: "Adicionar" }));
     expect(chamadas("POST")).toHaveLength(1);
+  });
+});
+
+describe("EscalaFinal — data especial", () => {
+  // Carrinho 03 só em 14/10 (Quarta); nenhum carrinho normal tem vaga na Quarta.
+  const GRADE_ESPECIAL = {
+    mes: "2026-10",
+    celulas: [
+      celula(1, 1, 2, [pedido(1, "ana", "Ana", 1)]),
+      { ...celula(3, 3, 2, [pedido(2, "bia", "Bia", 1)]), carrinhoNome: "Feira", carrinhoDataEspecial: "2026-10-14" },
+      { ...celula(3, 3, 3, []), carrinhoNome: "Feira", carrinhoDataEspecial: "2026-10-14" },
+    ],
+  };
+
+  beforeEach(() => {
+    mockApiFetch.mockImplementation(async (path, init) => {
+      if (path === "/api/admin/escalas/2026-10/grade") return structuredClone(GRADE_ESPECIAL);
+      if (init?.method === "PATCH") return undefined;
+      throw new Error(`chamada inesperada: ${path}`);
+    });
+  });
+
+  it("no celular, a data especial tem botão próprio depois de Sexta e o move vem da escala semanal", async () => {
+    const user = await renderTela();
+
+    const botoes = within(screen.getByRole("group", { name: "Dia da escala" })).getAllByRole("button");
+    expect(botoes.map((b) => b.textContent)).toEqual(["Seg", "Ter", "Qua", "Qui", "Sex", "14/10"]);
+    expect(dia("Quarta-feira")).toBeDisabled();
+
+    await user.click(within(vaga("Carrinho 01", "08:00–10:00")).getByRole("button", { name: "Ana" }));
+    await user.click(within(barraDeAcoes()).getByRole("button", { name: "Mover" }));
+    await user.click(dia("Quarta-feira, 14/10, 1 vaga precisa de atenção"));
+
+    expect(screen.getByText("Somente em 14/10")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "08:00–10:00" })).queryByText("Carrinho 01")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^Mover para Feira, Quarta-feira, 10:00–12:00/ }));
+    await user.click(within(screen.getByRole("dialog", { name: "Mover Ana?" })).getByRole("button", { name: "Mover" }));
+
+    expect(chamadas("PATCH")).toHaveLength(1);
+    expect(within(vaga("Feira", "10:00–12:00")).getByRole("button", { name: "Ana" })).toBeInTheDocument();
+  });
+
+  it("no tablet, a data especial vem numa seção própria só com os carrinhos dela", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    await renderTela();
+
+    const secoes = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(secoes).toEqual(["Segunda-feira", "Quarta-feira, 14/10"]);
+    const especial = screen.getByRole("region", { name: "Quarta-feira, 14/10" });
+    expect(within(especial).getByText("Somente em 14/10")).toBeInTheDocument();
+    expect(within(especial).getAllByRole("columnheader").map((th) => th.textContent)).toEqual(["Turno", "Feira"]);
+    expect(within(screen.getByRole("region", { name: "Segunda-feira" })).queryByText("Feira")).not.toBeInTheDocument();
+  });
+
+  it("pedido antigo de carrinho especial em outro dia da semana fica na seção da data, numa linha com o dia", async () => {
+    // A data do Feira mudou de 12/10 (Segunda) para 14/10: o pedido da Cris na Segunda continua.
+    mockApiFetch.mockImplementation(async (path) => {
+      if (path === "/api/admin/escalas/2026-10/grade") {
+        return {
+          mes: "2026-10",
+          celulas: [
+            celula(1, 3, 2, []),
+            { ...celula(3, 1, 2, [pedido(3, "cris", "Cris", 1)], false), carrinhoNome: "Feira", carrinhoDataEspecial: "2026-10-14" },
+            { ...celula(3, 3, 2, []), carrinhoNome: "Feira", carrinhoDataEspecial: "2026-10-14" },
+          ],
+        };
+      }
+      throw new Error(`chamada inesperada: ${path}`);
+    });
+    const user = await renderTela();
+
+    // Na escala semanal o Feira não aparece, nem na Segunda nem na Quarta.
+    expect(dia("Segunda-feira")).toBeDisabled();
+    expect(within(screen.getByRole("region", { name: "08:00–10:00" })).queryByText("Feira")).not.toBeInTheDocument();
+
+    await user.click(dia("Quarta-feira, 14/10, 1 vaga precisa de atenção"));
+    expect(screen.getByText("Somente em 14/10")).toBeInTheDocument();
+    expect(within(vaga("Feira", "Seg 08:00–10:00")).getByRole("button", { name: "Cris" })).toBeInTheDocument();
+    expect(within(vaga("Feira", "08:00–10:00")).getByRole("button", { name: "Adicionar pessoa em Feira, Quarta-feira, 08:00–10:00" })).toBeInTheDocument();
+  });
+
+  it("no tablet, o pedido antigo fica na seção da data e o carrinho não vira coluna da semana", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    mockApiFetch.mockImplementation(async (path) => {
+      if (path === "/api/admin/escalas/2026-10/grade") {
+        return {
+          mes: "2026-10",
+          celulas: [
+            celula(1, 1, 2, []),
+            { ...celula(3, 1, 2, [pedido(3, "cris", "Cris", 1)], false), carrinhoNome: "Feira", carrinhoDataEspecial: "2026-10-14" },
+            { ...celula(3, 3, 2, []), carrinhoNome: "Feira", carrinhoDataEspecial: "2026-10-14" },
+          ],
+        };
+      }
+      throw new Error(`chamada inesperada: ${path}`);
+    });
+    await renderTela();
+
+    const segunda = screen.getByRole("region", { name: "Segunda-feira" });
+    expect(within(segunda).getAllByRole("columnheader").map((th) => th.textContent)).toEqual(["Turno", "Carrinho 01"]);
+    const especial = screen.getByRole("region", { name: "Quarta-feira, 14/10" });
+    expect(within(especial).getAllByRole("rowheader").map((th) => th.textContent)).toEqual(["08:00–10:00", "Seg 08:00–10:00"]);
+    expect(within(especial).getByRole("button", { name: "Cris" })).toBeInTheDocument();
+  });
+
+  it("pedido antigo de carrinho que virou especial em outro mês aparece com a data dele", async () => {
+    // Feira passou a ser só em 16/12 (Quarta); o pedido de outubro, na Quarta, continua.
+    mockApiFetch.mockImplementation(async (path) => {
+      if (path === "/api/admin/escalas/2026-10/grade") {
+        return {
+          mes: "2026-10",
+          celulas: [
+            { ...celula(3, 3, 2, [pedido(3, "cris", "Cris", 1)], false), carrinhoNome: "Feira", carrinhoDataEspecial: "2026-12-16" },
+          ],
+        };
+      }
+      throw new Error(`chamada inesperada: ${path}`);
+    });
+    await renderTela();
+
+    expect(dia("Quarta-feira")).toBeDisabled();
+    expect(dia("Quarta-feira, 16/12, 1 vaga precisa de atenção")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("Somente em 16/12")).toBeInTheDocument();
+    expect(within(vaga("Feira", "08:00–10:00")).getByRole("button", { name: "Cris" })).toBeInTheDocument();
+  });
+});
+
+describe("EscalaFinal — troca de mês", () => {
+  function IrParaNovembro() {
+    const navegar = useNavigate();
+    return (
+      <button type="button" onClick={() => navegar("/admin/escalas/2026-11")}>
+        Ir para novembro
+      </button>
+    );
+  }
+
+  it("ao abrir outro mês, volta ao primeiro dia com vagas e tira a seleção", async () => {
+    mockApiFetch.mockImplementation(async (path) => {
+      if (path === "/api/admin/escalas/2026-10/grade") return structuredClone(GRADE);
+      if (path === "/api/admin/escalas/2026-11/grade") return { ...structuredClone(GRADE), mes: "2026-11" };
+      throw new Error(`chamada inesperada: ${path}`);
+    });
+    render(
+      <MemoryRouter initialEntries={["/admin/escalas/2026-10"]}>
+        <IrParaNovembro />
+        <Routes>
+          <Route path="/admin/escalas/:mes" element={<EscalaFinal />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await screen.findByRole("heading", { name: "Escala" });
+    const user = userEvent.setup();
+
+    await user.click(dia("Terça-feira"));
+    await user.click(within(vaga("Carrinho 01", "08:00–10:00")).getByRole("button", { name: "Ana" }));
+    expect(barraDeAcoes()).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Ir para novembro" }));
+    await screen.findByText(/novembro/i, { selector: "p" });
+
+    expect(dia(/^Segunda-feira/)).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("region", { name: "Ações do pedido selecionado" })).not.toBeInTheDocument();
   });
 });

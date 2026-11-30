@@ -273,10 +273,10 @@ frontend/
       Login.tsx                   # /login (única rota pública): usuário + senha; volta à página pedida
       admin/
         GestaoCarrinhos.tsx       # cadastro/edição de carrinhos (nome, descrição, data especial) e associação com os 6 turnos fixos
-        EscalaFinal.tsx           # gestão da escala por toque: vagas com ocupação; mover, adicionar (+), editar nome e excluir
+        EscalaFinal.tsx           # gestão da escala por toque, dia → turno → carrinho (uma seção por dia e por data especial): vagas com ocupação; mover, adicionar (+), editar nome e excluir
         EscalaCompartilhar.tsx    # /admin/escalas/:mes/compartilhar: visão só leitura para o WhatsApp — uma imagem PNG do mês (grade por dia: turnos × carrinhos) + uma por data especial (html-to-image + Web Share API)
         RedirecionaParaEscala.tsx # /admin/revisao/:mes e /admin/adicionar/:mes (telas antigas) → /admin/escalas/:mes
-        components/               # CelulaEscala, ModaisEscala, gradeEscala (tipos + atualização local), ModalEditarNome
+        components/               # CelulaEscala, ModaisEscala, gradeEscala (tipos + atualização local), gradePorDia (seções da tela da Escala), linhasDaGrade (linhas e rótulo de data especial comuns à Escala e ao Compartilhar), ModalEditarNome
     hooks/
       useSessao.ts                # sessão atual + entrar/sair
       useJanela.ts
@@ -291,7 +291,7 @@ frontend/
 
 - **Login** (`/login`): a única tela pública; usuário + senha (teclado numérico). Todas as outras rotas passam pela guarda `ExigeLogin`.
 - **Área do Publicador** (`/`): fluxo mobile-first (a maioria acessa pelo celular) — dia da semana, turno, carrinho, envio, histórico com exclusão. Publicador ou administrador; o administrador de recuperação vai direto à administração.
-- **Área do Administrador** (`/admin/*`): exige papel administrador ou recuperação (o publicador comum volta ao início); gestão de carrinhos (com associação aos turnos fixos) e a tela da Escala, onde toda a gestão do mês acontece (mover, adicionar, excluir, editar pessoa). Pensada para celular/tablet: seletor de dia no celular, grade Turno × Dia a partir de 768px; ações por toque numa barra fixa no rodapé.
+- **Área do Administrador** (`/admin/*`): exige papel administrador ou recuperação (o publicador comum volta ao início); gestão de carrinhos (com associação aos turnos fixos) e a tela da Escala, onde toda a gestão do mês acontece (mover, adicionar, excluir, editar pessoa). Pensada para celular/tablet, organizada dia → turno → carrinho como a imagem de compartilhar (uma seção por dia da semana e uma por data especial): botões de dia no celular, uma grade Turno × Carrinho por dia a partir de 768px; ações por toque numa barra fixa no rodapé.
 
 ## 4. Banco de Dados — PostgreSQL
 

@@ -1,6 +1,6 @@
-import { TURNOS } from "../../../constants/turnos";
-import { formatarDataCurta, formatarDia } from "../../../utils/formatacao";
+import { formatarDia } from "../../../utils/formatacao";
 import type { CelulaGrade } from "./gradeEscala";
+import { linhasDaGrade, rotuloDataEspecial } from "./linhasDaGrade";
 
 /** Coluna da grade: um carrinho com gente na imagem. */
 export interface CarrinhoColuna {
@@ -12,6 +12,8 @@ export interface CarrinhoColuna {
 /** Linha da grade: um turno; `nomes[i]` são as pessoas do carrinho `carrinhos[i]` (vazio = ninguém). */
 export interface LinhaTurno {
   turnoId: number;
+  /** "08:00–10:00"; pedido antigo de outro dia numa data especial: "Seg 08:00–10:00". */
+  rotulo: string;
   nomes: string[][];
 }
 
@@ -42,8 +44,6 @@ export interface EscalaParaCompartilhar {
   datasEspeciais: DataEspecialParaCompartilhar[];
 }
 
-const ordemTurno = (id: number) => TURNOS.findIndex((t) => t.id === id);
-
 function colunas(celulas: CelulaGrade[]): CarrinhoColuna[] {
   const carrinhos = new Map<number, CarrinhoColuna>();
   for (const c of celulas) {
@@ -58,19 +58,17 @@ function colunas(celulas: CelulaGrade[]): CarrinhoColuna[] {
   return [...carrinhos.values()].sort((a, b) => a.carrinhoId - b.carrinhoId);
 }
 
-/** Uma linha por turno com gente, com os nomes alinhados às colunas. */
-function linhas(celulas: CelulaGrade[], carrinhos: CarrinhoColuna[]): LinhaTurno[] {
-  const porTurno = new Map<number, LinhaTurno>();
-  for (const c of celulas) {
-    let linha = porTurno.get(c.turnoId);
-    if (!linha) {
-      linha = { turnoId: c.turnoId, nomes: carrinhos.map(() => []) };
-      porTurno.set(c.turnoId, linha);
-    }
-    const coluna = carrinhos.findIndex((k) => k.carrinhoId === c.carrinhoId);
-    linha.nomes[coluna].push(...c.publicadores.map((p) => p.publicadorNome));
-  }
-  return [...porTurno.values()].sort((a, b) => ordemTurno(a.turnoId) - ordemTurno(b.turnoId));
+/** Uma linha por turno com gente (por dia e turno na data especial), com os nomes alinhados às colunas. */
+function linhas(celulas: CelulaGrade[], carrinhos: CarrinhoColuna[], dataEspecial: string | null): LinhaTurno[] {
+  return linhasDaGrade(celulas, dataEspecial).map((linha) => ({
+    turnoId: linha.turnoId,
+    rotulo: linha.rotulo,
+    nomes: carrinhos.map((k) =>
+      celulas
+        .filter((c) => c.carrinhoId === k.carrinhoId && c.diaSemana === linha.diaSemana && c.turnoId === linha.turnoId)
+        .flatMap((c) => c.publicadores.map((p) => p.publicadorNome)),
+    ),
+  }));
 }
 
 function agruparPor<K>(celulas: CelulaGrade[], chave: (c: CelulaGrade) => K): [K, CelulaGrade[]][] {
@@ -96,7 +94,7 @@ export function escalaParaCompartilhar(celulas: CelulaGrade[]): EscalaParaCompar
   const carrinhos = colunas(normais);
   const dias = agruparPor(normais, (c) => c.diaSemana)
     .sort(([a], [b]) => a - b)
-    .map(([dia, doDia]) => ({ dia, rotulo: formatarDia(dia), turnos: linhas(doDia, carrinhos) }));
+    .map(([dia, doDia]) => ({ dia, rotulo: formatarDia(dia), turnos: linhas(doDia, carrinhos, null) }));
 
   const datasEspeciais = agruparPor(especiais, (c) => c.carrinhoDataEspecial!)
     .sort(([a], [b]) => a.localeCompare(b))
@@ -104,9 +102,9 @@ export function escalaParaCompartilhar(celulas: CelulaGrade[]): EscalaParaCompar
       const carrinhosDaData = colunas(daData);
       return {
         data,
-        rotulo: `${formatarDia(daData[0].diaSemana)}, ${formatarDataCurta(data)}`,
+        rotulo: rotuloDataEspecial(data),
         carrinhos: carrinhosDaData,
-        turnos: linhas(daData, carrinhosDaData),
+        turnos: linhas(daData, carrinhosDaData, data),
       };
     });
 
