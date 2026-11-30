@@ -13,7 +13,7 @@ manual) ao histórico das escalas passadas, que não tem uso depois do mês. Um 
 ## Consequências
 
 - Não há como desfazer: a exclusão abre uma confirmação com a prévia de quantos pedidos (e em
-  quantas escalas) serão excluídos, como em "Unir publicadores".
+  quantas escalas) serão excluídos.
 - As escalas passadas e suas imagens de compartilhamento deixam de mostrar a pessoa; as vagas
   podem ficar incompletas (vermelhas).
 - O administrador não exclui a própria conta; pode excluir outro administrador.

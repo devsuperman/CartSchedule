@@ -6,7 +6,7 @@ export interface Publicador {
   criancaOuIdoso: boolean;
   administrador: boolean;
   temPin: boolean;
-  /** O administrador logado: a tela não oferece excluir, unir nem tirar o próprio administrador. */
+  /** O administrador logado: a tela não oferece excluir nem tirar o próprio administrador. */
   ehVoce: boolean;
 }
 
