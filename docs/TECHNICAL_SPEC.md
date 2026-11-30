@@ -276,7 +276,7 @@ frontend/
         EscalaFinal.tsx           # gestão da escala por toque, dia → turno → carrinho (uma seção por dia e por data especial): vagas com ocupação; mover, adicionar (+), editar nome e excluir
         EscalaCompartilhar.tsx    # /admin/escalas/:mes/compartilhar: visão só leitura para o WhatsApp — uma imagem PNG do mês (grade por dia: turnos × carrinhos) + uma por data especial (html-to-image + Web Share API)
         RedirecionaParaEscala.tsx # /admin/revisao/:mes e /admin/adicionar/:mes (telas antigas) → /admin/escalas/:mes
-        components/               # CelulaEscala, ModaisEscala, gradeEscala (tipos + atualização local), gradePorDia (seções da tela da Escala), ModalEditarNome
+        components/               # CelulaEscala, ModaisEscala, gradeEscala (tipos + atualização local), gradePorDia (seções da tela da Escala), linhasDaGrade (linhas e rótulo de data especial comuns à Escala e ao Compartilhar), ModalEditarNome
     hooks/
       useSessao.ts                # sessão atual + entrar/sair
       useJanela.ts

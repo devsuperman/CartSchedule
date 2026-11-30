@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { apiFetch, ApiError } from "../../api/client";
 import EscalaFinal from "./EscalaFinal";
@@ -709,7 +709,7 @@ describe("EscalaFinal — data especial", () => {
     await user.click(within(barraDeAcoes()).getByRole("button", { name: "Mover" }));
     await user.click(dia("Quarta-feira, 14/10, 1 vaga precisa de atenção"));
 
-    expect(screen.getByText("Quarta-feira, 14/10 — somente nesta data")).toBeInTheDocument();
+    expect(screen.getByText("Somente em 14/10")).toBeInTheDocument();
     expect(within(screen.getByRole("region", { name: "08:00–10:00" })).queryByText("Carrinho 01")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /^Mover para Feira, Quarta-feira, 10:00–12:00/ }));
     await user.click(within(screen.getByRole("dialog", { name: "Mover Ana?" })).getByRole("button", { name: "Mover" }));
@@ -730,8 +730,124 @@ describe("EscalaFinal — data especial", () => {
     const secoes = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
     expect(secoes).toEqual(["Segunda-feira", "Quarta-feira, 14/10"]);
     const especial = screen.getByRole("region", { name: "Quarta-feira, 14/10" });
-    expect(within(especial).getByText("Somente nesta data")).toBeInTheDocument();
+    expect(within(especial).getByText("Somente em 14/10")).toBeInTheDocument();
     expect(within(especial).getAllByRole("columnheader").map((th) => th.textContent)).toEqual(["Turno", "Feira"]);
     expect(within(screen.getByRole("region", { name: "Segunda-feira" })).queryByText("Feira")).not.toBeInTheDocument();
+  });
+
+  it("pedido antigo de carrinho especial em outro dia da semana fica na seção da data, numa linha com o dia", async () => {
+    // A data do Feira mudou de 12/10 (Segunda) para 14/10: o pedido da Cris na Segunda continua.
+    mockApiFetch.mockImplementation(async (path) => {
+      if (path === "/api/admin/escalas/2026-10/grade") {
+        return {
+          mes: "2026-10",
+          celulas: [
+            celula(1, 3, 2, []),
+            { ...celula(3, 1, 2, [pedido(3, "cris", "Cris", 1)], false), carrinhoNome: "Feira", carrinhoDataEspecial: "2026-10-14" },
+            { ...celula(3, 3, 2, []), carrinhoNome: "Feira", carrinhoDataEspecial: "2026-10-14" },
+          ],
+        };
+      }
+      throw new Error(`chamada inesperada: ${path}`);
+    });
+    const user = await renderTela();
+
+    // Na escala semanal o Feira não aparece, nem na Segunda nem na Quarta.
+    expect(dia("Segunda-feira")).toBeDisabled();
+    expect(within(screen.getByRole("region", { name: "08:00–10:00" })).queryByText("Feira")).not.toBeInTheDocument();
+
+    await user.click(dia("Quarta-feira, 14/10, 1 vaga precisa de atenção"));
+    expect(screen.getByText("Somente em 14/10")).toBeInTheDocument();
+    expect(within(vaga("Feira", "Seg 08:00–10:00")).getByRole("button", { name: "Cris" })).toBeInTheDocument();
+    expect(within(vaga("Feira", "08:00–10:00")).getByRole("button", { name: "Adicionar pessoa em Feira, Quarta-feira, 08:00–10:00" })).toBeInTheDocument();
+  });
+
+  it("no tablet, o pedido antigo fica na seção da data e o carrinho não vira coluna da semana", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    mockApiFetch.mockImplementation(async (path) => {
+      if (path === "/api/admin/escalas/2026-10/grade") {
+        return {
+          mes: "2026-10",
+          celulas: [
+            celula(1, 1, 2, []),
+            { ...celula(3, 1, 2, [pedido(3, "cris", "Cris", 1)], false), carrinhoNome: "Feira", carrinhoDataEspecial: "2026-10-14" },
+            { ...celula(3, 3, 2, []), carrinhoNome: "Feira", carrinhoDataEspecial: "2026-10-14" },
+          ],
+        };
+      }
+      throw new Error(`chamada inesperada: ${path}`);
+    });
+    await renderTela();
+
+    const segunda = screen.getByRole("region", { name: "Segunda-feira" });
+    expect(within(segunda).getAllByRole("columnheader").map((th) => th.textContent)).toEqual(["Turno", "Carrinho 01"]);
+    const especial = screen.getByRole("region", { name: "Quarta-feira, 14/10" });
+    expect(within(especial).getAllByRole("rowheader").map((th) => th.textContent)).toEqual(["08:00–10:00", "Seg 08:00–10:00"]);
+    expect(within(especial).getByRole("button", { name: "Cris" })).toBeInTheDocument();
+  });
+
+  it("pedido antigo de carrinho que virou especial em outro mês aparece com a data dele", async () => {
+    // Feira passou a ser só em 16/12 (Quarta); o pedido de outubro, na Quarta, continua.
+    mockApiFetch.mockImplementation(async (path) => {
+      if (path === "/api/admin/escalas/2026-10/grade") {
+        return {
+          mes: "2026-10",
+          celulas: [
+            { ...celula(3, 3, 2, [pedido(3, "cris", "Cris", 1)], false), carrinhoNome: "Feira", carrinhoDataEspecial: "2026-12-16" },
+          ],
+        };
+      }
+      throw new Error(`chamada inesperada: ${path}`);
+    });
+    await renderTela();
+
+    expect(dia("Quarta-feira")).toBeDisabled();
+    expect(dia("Quarta-feira, 16/12, 1 vaga precisa de atenção")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("Somente em 16/12")).toBeInTheDocument();
+    expect(within(vaga("Feira", "08:00–10:00")).getByRole("button", { name: "Cris" })).toBeInTheDocument();
+  });
+});
+
+describe("EscalaFinal — troca de mês", () => {
+  function IrParaNovembro() {
+    const navegar = useNavigate();
+    return (
+      <button type="button" onClick={() => navegar("/admin/escalas/2026-11")}>
+        Ir para novembro
+      </button>
+    );
+  }
+
+  it("ao abrir outro mês, volta ao primeiro dia com vagas e tira a seleção", async () => {
+    mockApiFetch.mockImplementation(async (path) => {
+      if (path === "/api/admin/escalas/2026-10/grade") return structuredClone(GRADE);
+      if (path === "/api/admin/escalas/2026-11/grade") return { ...structuredClone(GRADE), mes: "2026-11" };
+      throw new Error(`chamada inesperada: ${path}`);
+    });
+    render(
+      <MemoryRouter initialEntries={["/admin/escalas/2026-10"]}>
+        <IrParaNovembro />
+        <Routes>
+          <Route path="/admin/escalas/:mes" element={<EscalaFinal />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await screen.findByRole("heading", { name: "Escala" });
+    const user = userEvent.setup();
+
+    await user.click(dia("Terça-feira"));
+    await user.click(within(vaga("Carrinho 01", "08:00–10:00")).getByRole("button", { name: "Ana" }));
+    expect(barraDeAcoes()).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Ir para novembro" }));
+    await screen.findByText(/novembro/i, { selector: "p" });
+
+    expect(dia(/^Segunda-feira/)).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("region", { name: "Ações do pedido selecionado" })).not.toBeInTheDocument();
   });
 });

@@ -121,7 +121,10 @@ não dá para estar em dois lugares ao mesmo tempo.
    imagem de compartilhar, **dia → turno → carrinho**: uma seção por dia da
    semana, com os turnos nas linhas e os carrinhos nas colunas (as mesmas
    colunas, na mesma ordem, em todos os dias), e depois uma seção por data
-   especial (regra 10a), só com os carrinhos daquela data. A partir de
+   especial (regra 10a), só com os carrinhos daquela data — pedido antigo
+   de outro dia da semana (a data do carrinho mudou depois) fica nessa
+   seção, numa linha com o dia (ex: "Seg 08:00–10:00"), também na imagem
+   de compartilhar. A partir de
    768 px as seções vêm empilhadas, uma grade turno × carrinho cada; no
    celular, um botão por dia (Seg a Sex e um por data especial, com um
    ponto vermelho quando alguma vaga do dia pede atenção) e, para o dia

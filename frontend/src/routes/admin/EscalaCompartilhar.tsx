@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeftIcon, ShareIcon } from "lucide-react";
 import { apiFetch } from "../../api/client";
-import { formatarMes, formatarTurno } from "../../utils/formatacao";
+import { formatarMes } from "../../utils/formatacao";
 import { compartilharImagem } from "../../utils/imagemEscala";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -48,12 +48,12 @@ function GradeDoDia({ carrinhos, turnos }: { carrinhos: CarrinhoColuna[]; turnos
       </thead>
       <tbody>
         {turnos.map((turno) => (
-          <tr key={turno.turnoId} data-turno className="border-b border-[#e4e7eb] last:border-b-0 even:bg-[#f5f7fa]">
+          <tr key={turno.rotulo} data-turno className="border-b border-[#e4e7eb] last:border-b-0 even:bg-[#f5f7fa]">
             <th
               scope="row"
               className="py-1 pr-3 pl-1.5 align-top text-[0.95rem] font-bold whitespace-nowrap text-primary tabular-nums"
             >
-              {formatarTurno(turno.turnoId)}
+              {turno.rotulo}
             </th>
             {turno.nomes.map((nomes, i) => (
               <td

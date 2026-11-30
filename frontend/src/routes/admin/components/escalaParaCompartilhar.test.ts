@@ -41,11 +41,11 @@ describe("escalaParaCompartilhar — grade do mês", () => {
     expect(semanal.carrinhos.map((c) => c.nome)).toEqual(["Carrinho 01", "Carrinho 02"]);
     expect(semanal.dias.map((d) => d.rotulo)).toEqual(["Segunda-feira", "Sexta-feira"]);
     expect(semanal.dias[0].turnos).toEqual([
-      { turnoId: 2, nomes: [["Dani"], []] },
-      { turnoId: 3, nomes: [["Ana", "Bia"], ["Caio"]] },
+      { turnoId: 2, rotulo: "08:00–10:00", nomes: [["Dani"], []] },
+      { turnoId: 3, rotulo: "10:00–12:00", nomes: [["Ana", "Bia"], ["Caio"]] },
     ]);
     // Mesmas colunas em todos os dias: o carrinho 01 fica vazio na sexta, mas não muda de lugar.
-    expect(semanal.dias[1].turnos).toEqual([{ turnoId: 1, nomes: [[], ["Edu"]] }]);
+    expect(semanal.dias[1].turnos).toEqual([{ turnoId: 1, rotulo: "06:00–08:00", nomes: [[], ["Edu"]] }]);
   });
 
   it("leva a descrição do carrinho, sem espaços sobrando", () => {
@@ -78,7 +78,7 @@ describe("escalaParaCompartilhar — datas especiais", () => {
         data: "2026-11-18",
         rotulo: "Quarta-feira, 18/11",
         carrinhos: [{ carrinhoId: 9, nome: "Evento", descricao: null }],
-        turnos: [{ turnoId: 2, nomes: [["Zé"]] }],
+        turnos: [{ turnoId: 2, rotulo: "08:00–10:00", nomes: [["Zé"]] }],
       },
     ]);
     expect(escalaVazia(escala)).toBe(false);
@@ -93,5 +93,22 @@ describe("escalaParaCompartilhar — datas especiais", () => {
 
     expect(datasEspeciais.map((d) => d.rotulo)).toEqual(["Segunda-feira, 09/11", "Quarta-feira, 25/11"]);
     expect(datasEspeciais[0].carrinhos.map((c) => c.nome)).toEqual(["C", "A"]);
+  });
+
+  it("pedido antigo em outro dia da semana fica na imagem da data, numa linha com o dia, e o título vem da data", () => {
+    // A data do Feira mudou de 12/10 (Segunda) para 14/10 (Quarta).
+    const feira = { carrinhoId: 3, carrinhoNome: "Feira", carrinhoDataEspecial: "2026-10-14", turnoId: 2 };
+    const { semanal, datasEspeciais } = escalaParaCompartilhar([
+      celula({ ...feira, diaSemana: 1, publicadores: pessoas("Cris") }),
+      celula({ ...feira, diaSemana: 3, publicadores: pessoas("Ana") }),
+    ]);
+
+    expect(semanal.dias).toEqual([]);
+    expect(datasEspeciais).toHaveLength(1);
+    expect(datasEspeciais[0].rotulo).toBe("Quarta-feira, 14/10");
+    expect(datasEspeciais[0].turnos).toEqual([
+      { turnoId: 2, rotulo: "08:00–10:00", nomes: [["Ana"]] },
+      { turnoId: 2, rotulo: "Seg 08:00–10:00", nomes: [["Cris"]] },
+    ]);
   });
 });

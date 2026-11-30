@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { HandHeartIcon, ShareIcon, XIcon } from "lucide-react";
 import { apiFetch } from "../../api/client";
 import { useTelaLarga } from "../../hooks/useTelaLarga";
-import { formatarMes, formatarTurno } from "../../utils/formatacao";
+import { formatarDataCurta, formatarMes } from "../../utils/formatacao";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -77,6 +77,11 @@ export default function EscalaFinal() {
     let cancelado = false;
     setCarregando(true);
     setErro(null);
+    // A tela continua montada ao trocar de mês: dia escolhido e seleção são do mês anterior.
+    setSecaoEscolhida(null);
+    setSelecionadoId(null);
+    setEscolhendoDestino(false);
+    setAviso(null);
 
     apiFetch<EscalaGradeResponse>(`/api/admin/escalas/${mes}/grade`)
       .then((resposta) => {
@@ -227,9 +232,12 @@ export default function EscalaFinal() {
     return celula !== undefined && modo !== "destino" && classeEstado(estadoVaga(celula));
   }
 
-  function avisoDataEspecial(secao: SecaoDia) {
+  /** "Somente em dd/mm" (regra 10a), na seção de data especial. */
+  function somenteEm(secao: SecaoDia) {
     return (
-      secao.dataEspecial && <p className="text-sm font-semibold text-muted-foreground">Somente nesta data</p>
+      secao.dataEspecial && (
+        <p className="text-sm font-semibold text-muted-foreground">Somente em {formatarDataCurta(secao.dataEspecial)}</p>
+      )
     );
   }
 
@@ -240,7 +248,7 @@ export default function EscalaFinal() {
       <section key={secao.chave} aria-labelledby={idTitulo} className="flex flex-col gap-2">
         <div className="flex flex-col gap-0.5">
           <h2 id={idTitulo}>{secao.rotulo}</h2>
-          {avisoDataEspecial(secao)}
+          {somenteEm(secao)}
         </div>
         <div className="overflow-x-auto rounded-lg border border-border">
           <Table className="table-fixed tabular-nums" style={{ minWidth: `${6 + secao.carrinhos.length * 10}rem` }}>
@@ -255,15 +263,15 @@ export default function EscalaFinal() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {secao.turnoIds.map((turnoId) => (
-                <TableRow key={turnoId}>
+              {secao.linhas.map((linha) => (
+                <TableRow key={`${linha.diaSemana}-${linha.turnoId}`}>
                   <TableCell asChild>
                     <th scope="row" className="bg-muted/60 p-2 text-left align-top text-sm font-semibold">
-                      {formatarTurno(turnoId)}
+                      {linha.rotulo}
                     </th>
                   </TableCell>
                   {secao.carrinhos.map((carrinho) => {
-                    const celula = celulaDaSecao(secao, carrinho.carrinhoId, turnoId);
+                    const celula = celulaDaSecao(secao, carrinho.carrinhoId, linha);
                     return (
                       <TableCell
                         key={carrinho.carrinhoId}
@@ -321,19 +329,17 @@ export default function EscalaFinal() {
             );
           })}
         </div>
-        {secao.dataEspecial && (
-          <p className="text-sm font-semibold text-muted-foreground">{secao.rotulo} — somente nesta data</p>
-        )}
-        {secao.turnoIds.map((turnoId) => {
-          const idTitulo = `turno-${secao.chave}-${turnoId}`;
+        {somenteEm(secao)}
+        {secao.linhas.map((linha) => {
+          const idTitulo = `linha-${secao.chave}-${linha.diaSemana}-${linha.turnoId}`;
           return (
-            <section key={turnoId} aria-labelledby={idTitulo} className="flex flex-col gap-1">
+            <section key={idTitulo} aria-labelledby={idTitulo} className="flex flex-col gap-1">
               <h2 id={idTitulo} className="text-base font-semibold tabular-nums">
-                {formatarTurno(turnoId)}
+                {linha.rotulo}
               </h2>
               <ul className="list-none overflow-hidden rounded-lg border border-border bg-card p-0">
                 {secao.carrinhos.map((carrinho) => {
-                  const celula = celulaDaSecao(secao, carrinho.carrinhoId, turnoId);
+                  const celula = celulaDaSecao(secao, carrinho.carrinhoId, linha);
                   if (!celula) return null;
                   return (
                     <li
