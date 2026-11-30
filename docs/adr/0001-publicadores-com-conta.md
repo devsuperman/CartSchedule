@@ -32,7 +32,7 @@ Cada **publicador** passa a ter uma conta criada pelo administrador (termos no
   as credenciais do servidor (`Admin:Usuario`/`Admin:SenhaHash`), mantidas só para criar o
   primeiro administrador ou recuperar o acesso; ele não é um publicador e não pede vagas.
 - Os registros de publicador que já existem **viram as contas**: mesmo `id` e histórico,
-  sem usuário/PIN até o administrador defini-los. Duplicados se resolvem unindo registros.
+  sem usuário/PIN até o administrador defini-los. Duplicados se resolviam unindo registros (removido em #69: hoje o administrador exclui o registro extra).
 - Sessão: publicador fica logado 180 dias (renovados a cada uso); administrador e
   recuperação, 2 horas.
 

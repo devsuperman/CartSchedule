@@ -15,7 +15,7 @@ Work in English. The app UI and the domain words (Publicador, Escala, vaga, PIN�
 
 Without an issue number, QA the **current issue**, found in this order:
 
-1. The current branch name: `feat/47-unir-publicadores` → 47 (the number after the first `/`).
+1. The current branch name: `feat/61-excluir-publicador` → 61 (the number after the first `/`).
 2. The open PR of the branch: `gh pr view --json body --jq .body`, the `Closes #N` line.
 3. Neither found (e.g. on `main`): ask the user for the number.
 
@@ -69,7 +69,7 @@ Keep the ids and PINs the responses return; you need them to log in as publicado
 Browser, at phone size first (the app is used by touch on phones):
 
 - `browser_resize` 390×844, then log in through `/login` like a user.
-- Act on refs from `browser_snapshot`; target by role when refs go stale (`role=button[name="Unir"]`).
+- Act on refs from `browser_snapshot`; target by role when refs go stale (`role=button[name="Excluir"]`).
 - Take a screenshot for every visual verdict. Filenames must be under the repo: use `.playwright-mcp/<name>.png`.
 - Check `browser_console_messages` (level `error`) once per screen.
 

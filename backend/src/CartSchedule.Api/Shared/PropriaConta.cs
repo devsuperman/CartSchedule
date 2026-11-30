@@ -5,7 +5,7 @@ namespace CartSchedule.Api.Shared;
 
 /// <summary>
 /// O que o administrador não faz na própria conta, porque ficaria sem acesso (tirar o administrador,
-/// unir a outra, excluir): 409 com este código.
+/// excluir): 409 com este código.
 /// </summary>
 public static class PropriaConta
 {
