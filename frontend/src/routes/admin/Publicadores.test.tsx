@@ -278,13 +278,14 @@ describe("Publicadores", () => {
     expect(await confirmacao.findByText("Não encontrado.")).toBeInTheDocument();
   });
 
-  it("não oferece unir registros (removido na issue #69)", async () => {
+  it("na edição, só oferece cancelar, salvar, redefinir senha, excluir e fechar", async () => {
     const user = renderizar();
 
     await user.click((await itemDe("Ana Paula")).getByRole("button", { name: "Editar Ana Paula" }));
-    const dialogo = within(screen.getByRole("dialog"));
-    expect(dialogo.getByRole("button", { name: "Redefinir senha" })).toBeInTheDocument();
-    expect(dialogo.queryByRole("button", { name: /Unir/ })).not.toBeInTheDocument();
+    const botoes = within(screen.getByRole("dialog"))
+      .getAllByRole("button")
+      .map((b) => b.textContent?.trim());
+    expect(botoes).toEqual(["Cancelar", "Salvar", "Redefinir senha", "Excluir", "Fechar"]);
   });
 
   it("exclui com prévia dos pedidos e a pessoa some da lista", async () => {
