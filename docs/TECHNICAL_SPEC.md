@@ -273,10 +273,10 @@ frontend/
       Login.tsx                   # /login (única rota pública): usuário + senha; volta à página pedida
       admin/
         GestaoCarrinhos.tsx       # cadastro/edição de carrinhos (nome, descrição, data especial) e associação com os 6 turnos fixos
-        EscalaFinal.tsx           # gestão da escala por toque, dia → turno → carrinho (uma seção por dia e por data especial): vagas com ocupação; mover, adicionar (+), editar nome e excluir
+        EscalaFinal.tsx           # gestão da escala por toque, dia → turno → carrinho (uma seção por dia e por data especial): vagas com ocupação; mover, adicionar (+), editar nome e excluir; filtro por publicador e lista de quem está sem pedidos (calculados no frontend: grade + GET /api/admin/publicadores)
         EscalaCompartilhar.tsx    # /admin/escalas/:mes/compartilhar: visão só leitura para o WhatsApp — uma imagem PNG do mês (grade por dia: turnos × carrinhos) + uma por data especial (html-to-image + Web Share API)
         RedirecionaParaEscala.tsx # /admin/revisao/:mes e /admin/adicionar/:mes (telas antigas) → /admin/escalas/:mes
-        components/               # CelulaEscala, ModaisEscala, gradeEscala (tipos + atualização local), gradePorDia (seções da tela da Escala), linhasDaGrade (linhas e rótulo de data especial comuns à Escala e ao Compartilhar), ModalEditarNome
+        components/               # CelulaEscala, ModaisEscala, gradeEscala (tipos + atualização local), gradePorDia (seções da tela da Escala), linhasDaGrade (linhas e rótulo de data especial comuns à Escala e ao Compartilhar), pedidosPorPessoa + FiltroPublicador + VagasDaPessoa + ModalSemPedidos (filtro e sem pedidos), ModalEditarNome
     hooks/
       useSessao.ts                # sessão atual + entrar/sair
       useJanela.ts

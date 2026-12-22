@@ -851,3 +851,193 @@ describe("EscalaFinal — troca de mês", () => {
     expect(screen.queryByRole("region", { name: "Ações do pedido selecionado" })).not.toBeInTheDocument();
   });
 });
+
+describe("EscalaFinal — filtro por publicador e sem pedidos", () => {
+  // Duas Anas: só o usuário diferencia. Gil e a segunda Ana não têm pedidos.
+  const CONTAS = [
+    publicador("ana", "Ana", "ana"),
+    publicador("ana2", "Ana", "ana.costa"),
+    publicador("bia", "Bia", "bia"),
+    publicador("caio", "Caio", "caio"),
+    publicador("dani", "Dani", "dani"),
+    publicador("edu", "Édu", "edu"),
+    publicador("fabi", "Fabi", null),
+    { ...publicador("gil", "Gil Souza", "gilzinho"), administrador: true },
+  ];
+
+  function gradeComEspecial() {
+    const grade = structuredClone(GRADE);
+    // Vem antes na resposta da API, mas a data especial fica no fim da lista.
+    grade.celulas.unshift({
+      ...celula(3, 1, 1, [{ ...pedido(8, "ana", "Ana", 3), origem: 2 }]),
+      carrinhoNome: "Feira",
+      carrinhoDataEspecial: "2026-10-12",
+    } as (typeof grade.celulas)[number]);
+    return grade;
+  }
+
+  let falhaNasContas = false;
+
+  beforeEach(() => {
+    falhaNasContas = false;
+    mockApiFetch.mockImplementation(async (path, init) => {
+      if (/^\/api\/admin\/escalas\/2026-1[01]\/grade$/.test(path)) return gradeComEspecial();
+      if (path === "/api/admin/publicadores") {
+        if (falhaNasContas) throw new ApiError(500, "Falhou");
+        return structuredClone(CONTAS);
+      }
+      if (path === "/api/admin/escalas/2026-10/solicitacoes" && init?.method === "POST") {
+        return solicitacaoCriada(init.body as string, CONTAS);
+      }
+      if (init?.method) return undefined;
+      throw new Error(`chamada inesperada: ${path}`);
+    });
+  });
+
+  async function filtrar(user: ReturnType<typeof userEvent.setup>, texto: string, opcao: RegExp) {
+    await user.type(await screen.findByRole("searchbox", { name: "Filtrar por publicador" }), texto);
+    const achados = screen.getByRole("list", { name: "Publicadores encontrados" });
+    await user.click(within(achados).getByRole("button", { name: opcao }));
+  }
+
+  function vagasDe(nome: string) {
+    return within(screen.getByRole("list", { name: `Vagas de ${nome}` })).getAllByRole("button");
+  }
+
+  it("mostra só as vagas da pessoa, por dia → turno → carrinho, com quem mais está em cada uma", async () => {
+    const user = await renderTela();
+    await filtrar(user, "ana", /^Ana ?ana · 3 pedidos$/);
+
+    const vagas = vagasDe("Ana");
+    expect(vagas).toHaveLength(3);
+    expect(vagas[0]).toHaveTextContent("Segunda-feira · 08:00–10:00Carrinho 01Com: Bia, Caio");
+    expect(vagas[1]).toHaveTextContent("Terça-feira · 08:00–10:00Carrinho 01Com: Fabi");
+    expect(vagas[2]).toHaveTextContent("Segunda-feira, 12/10 · 06:00–08:00FeiraSomente em 12/10Ninguém mais nesta vaga");
+    // Só o pedido da adição manual é identificado.
+    expect(vagas.map((v) => v.textContent?.includes("Adicionado pelo administrador"))).toEqual([false, false, true]);
+    expect(screen.queryByRole("group", { name: "Dia da escala" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Limpar filtro" }));
+    expect(screen.getByRole("group", { name: "Dia da escala" })).toBeInTheDocument();
+  });
+
+  it("nomes repetidos aparecem separados pelo usuário, e quem não tem pedidos mostra isso", async () => {
+    const user = await renderTela();
+    await filtrar(user, "ANA", /ana\.costa · Sem pedidos/);
+    expect(screen.getByText("Ana não tem pedidos nesta escala.")).toBeInTheDocument();
+  });
+
+  it("a busca ignora acentos e avisa quando não acha ninguém", async () => {
+    const user = await renderTela();
+    const campo = await screen.findByRole("searchbox", { name: "Filtrar por publicador" });
+    await user.type(campo, "zzz");
+    expect(screen.getByText("Ninguém encontrado.")).toBeInTheDocument();
+    await user.clear(campo);
+    await filtrar(user, "edu", /^Édu/);
+    expect(vagasDe("Édu")).toHaveLength(1);
+  });
+
+  it("Mover traz a grade de volta no dia da pessoa e, depois, a lista dela atualizada", async () => {
+    const user = await renderTela();
+    await filtrar(user, "ana", /^Ana ?ana ·/);
+    await user.click(vagasDe("Ana")[1]);
+    await user.click(within(barraDeAcoes()).getByRole("button", { name: "Mover" }));
+
+    expect(dia(/^Terça-feira/)).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("sai daqui")).toBeInTheDocument();
+    await user.click(dia(/^Segunda-feira, \d+ vaga/));
+    await user.click(screen.getByRole("button", { name: /^Mover para Carrinho 01, Segunda-feira, 10:00–12:00/ }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Mover" }));
+
+    expect(chamadas("PATCH")).toHaveLength(1);
+    const vagas = await waitForVagas("Ana");
+    expect(vagas[1]).toHaveTextContent("Segunda-feira · 10:00–12:00");
+  });
+
+  async function waitForVagas(nome: string) {
+    await screen.findByRole("list", { name: `Vagas de ${nome}` });
+    return vagasDe(nome);
+  }
+
+  it("desistir de mover volta para a lista da pessoa", async () => {
+    const user = await renderTela();
+    await filtrar(user, "ana", /^Ana ?ana ·/);
+    await user.click(vagasDe("Ana")[0]);
+    await user.click(within(barraDeAcoes()).getByRole("button", { name: "Mover" }));
+    await user.click(within(barraDeAcoes()).getByRole("button", { name: "Fechar" }));
+    expect(vagasDe("Ana")).toHaveLength(3);
+  });
+
+  it("lista quem está sem pedidos e atualiza ao excluir o último pedido de alguém", async () => {
+    const user = await renderTela();
+    await user.click(await screen.findByRole("button", { name: "Ver publicadores sem pedidos (2)" }));
+    const nomes = () =>
+      within(screen.getByRole("list", { name: "Publicadores sem pedidos" }))
+        .getAllByRole("listitem")
+        .map((li) => li.textContent);
+    // Administrador também aparece.
+    expect(nomes()).toEqual(["Anaana.costa", "Gil Souzagilzinho"]);
+    await user.keyboard("{Escape}");
+
+    await filtrar(user, "dani", /^Dani/);
+    await user.click(vagasDe("Dani")[0]);
+    await user.click(within(barraDeAcoes()).getByRole("button", { name: "Excluir pedido" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: /^Excluir/ }));
+
+    await user.click(await screen.findByRole("button", { name: "Ver publicadores sem pedidos (3)" }));
+    expect(nomes()).toContain("Danidani");
+  });
+
+  it("adicionar alguém pelo + tira a pessoa dos sem pedidos", async () => {
+    const user = await renderTela();
+    await screen.findByRole("button", { name: "Ver publicadores sem pedidos (2)" });
+    await user.click(screen.getByRole("button", { name: "Adicionar pessoa em Carrinho 01, Segunda-feira, 10:00–12:00" }));
+    await user.click(await within(screen.getByRole("dialog")).findByRole("button", { name: /^Gil Souza/ }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Adicionar" }));
+    expect(await screen.findByRole("button", { name: "Ver publicadores sem pedidos (1)" })).toBeInTheDocument();
+  });
+
+  it("Editar pessoa atualiza o nome também no filtro", async () => {
+    const user = await renderTela();
+    await filtrar(user, "dani", /^Dani/);
+    await user.click(vagasDe("Dani")[0]);
+    await user.click(within(barraDeAcoes()).getByRole("button", { name: "Editar pessoa" }));
+    const nome = within(screen.getByRole("dialog")).getByRole("textbox", { name: /nome/i });
+    await user.clear(nome);
+    await user.type(nome, "Daniela");
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Salvar" }));
+    expect(await screen.findByRole("heading", { name: "Daniela" })).toBeInTheDocument();
+    expect(vagasDe("Daniela")).toHaveLength(1);
+  });
+
+  it("se a lista de publicadores falhar, avisa e a grade continua funcionando", async () => {
+    falhaNasContas = true;
+    const user = await renderTela();
+    expect(await screen.findByText(/Não foi possível carregar os publicadores/)).toBeInTheDocument();
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+    expect(screen.getByText("Sem pedidos").nextSibling).toHaveTextContent("–");
+    await user.click(within(vaga("Carrinho 01", "08:00–10:00")).getByRole("button", { name: "Ana" }));
+    expect(barraDeAcoes()).toBeInTheDocument();
+  });
+
+  it("trocar de mês tira o filtro", async () => {
+    function IrParaNovembro() {
+      const navegar = useNavigate();
+      return <button onClick={() => navegar("/admin/escalas/2026-11")}>Ir para novembro</button>;
+    }
+    render(
+      <MemoryRouter initialEntries={["/admin/escalas/2026-10"]}>
+        <IrParaNovembro />
+        <Routes>
+          <Route path="/admin/escalas/:mes" element={<EscalaFinal />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    const user = userEvent.setup();
+    await filtrar(user, "dani", /^Dani/);
+    await user.click(screen.getByRole("button", { name: "Ir para novembro" }));
+    await screen.findByText(/novembro/i, { selector: "p" });
+    expect(screen.getByRole("group", { name: "Dia da escala" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Limpar filtro" })).not.toBeInTheDocument();
+  });
+});
