@@ -117,7 +117,7 @@ não dá para estar em dois lugares ao mesmo tempo.
    futura).
 4. Toda a gestão é feita na **tela da Escala** (usada em celular e
    tablet, por toque). Ela mostra um **resumo geral** (total de pedidos,
-   vagas com 1 pessoa e vagas com excesso) e as vagas na mesma ordem da
+   vagas com 1 pessoa, vagas com excesso e publicadores sem pedidos — item 4b) e as vagas na mesma ordem da
    imagem de compartilhar, **dia → turno → carrinho**: uma seção por dia da
    semana, com os turnos nas linhas e os carrinhos nas colunas (as mesmas
    colunas, na mesma ordem, em todos os dias), e depois uma seção por data
@@ -136,6 +136,23 @@ não dá para estar em dois lugares ao mesmo tempo.
    colorida pelo estado (regra 1): sem cor se vazia, verde se completa,
    vermelho se incompleta (1 pessoa) ou com excesso. Quem é criança ou
    idoso aparece com um ícone ao lado do nome.
+
+   **4a. Filtro por publicador**: no topo da tela, o administrador busca
+   uma pessoa pelo nome ou usuário (sem diferenciar maiúsculas nem acentos)
+   e a escolhe na lista — nomes podem se repetir (regra 9). A grade dá lugar
+   só às **vagas dessa pessoa**, na mesma ordem (dia → turno → carrinho, datas
+   especiais no fim), com quem mais está em cada uma e a indicação
+   "Adicionado pelo administrador" quando o pedido veio da adição manual.
+   Tocar numa vaga abre as ações do item 5; ao **mover**, a grade completa
+   volta para escolher o destino e, depois, a tela volta à lista da pessoa.
+   Mostra sempre a vaga atual, não a que foi pedida antes de um mover.
+
+   **4b. Publicadores sem pedidos**: o resumo mostra quantos publicadores
+   (administradores inclusive) não têm nenhum pedido na escala do mês e,
+   tocando no número, os nomes. Pedido adicionado pelo administrador conta.
+   Como pedidos excluídos não deixam registro (regra 12a), quem pediu e teve
+   todos os pedidos excluídos também aparece. É só informação: o sistema não
+   sugere nem avisa ninguém (regras 13 e 14).
 5. Tocando no nome de uma pessoa, o administrador vê em que vaga ela está
    e quantos pedidos tem na escala, e escolhe o que fazer:
    - **Mover** (a ação mais comum): depois de conversar com o

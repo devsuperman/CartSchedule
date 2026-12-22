@@ -11,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { cn } from "@/lib/utils";
 import { CelulaEscala, type ModoGestao } from "./components/CelulaEscala";
 import { celulaDaSecao, gradePorDia, type SecaoDia } from "./components/gradePorDia";
+import { FiltroPublicador } from "./components/FiltroPublicador";
 import { ModalEditarNome, type PublicadorEmEdicao } from "./components/ModalEditarNome";
 import {
   ModalAdicionar,
@@ -20,6 +21,10 @@ import {
   type Exclusao,
   type Movimento,
 } from "./components/ModaisEscala";
+import { ModalSemPedidos } from "./components/ModalSemPedidos";
+import { publicadoresSemPedido, totalPorPublicador, vagasDaPessoa } from "./components/pedidosPorPessoa";
+import type { Publicador } from "./components/publicadores";
+import { VagasDaPessoa } from "./components/VagasDaPessoa";
 import {
   atualizarPessoa,
   chaveCelula,
@@ -50,6 +55,8 @@ function pedeAtencao(c: CelulaGrade): boolean {
  * mas nunca bloqueia (regra 3), e o sistema nunca sugere quem mover ou excluir (regra 13).
  * Na escala em envio, uma faixa no topo mostra se os publicadores ainda podem enviar pedidos
  * e deixa o admin fechar ou reabrir o envio (PLANNING.md §4 — abre sozinho no dia 15).
+ * Filtrando por um publicador, a grade dá lugar à lista das vagas dele e só volta para escolher
+ * o destino de um mover; o resumo também abre a lista de quem está sem pedidos no mês.
  */
 export default function EscalaFinal() {
   const { mes } = useParams<{ mes: string }>();
@@ -69,6 +76,22 @@ export default function EscalaFinal() {
   const [aviso, setAviso] = useState<string | null>(null);
   const [secaoEscolhida, setSecaoEscolhida] = useState<string | null>(null);
 
+  const [publicadores, setPublicadores] = useState<Publicador[] | null>(null);
+  const [erroPublicadores, setErroPublicadores] = useState(false);
+  const [filtradoId, setFiltradoId] = useState<string | null>(null);
+  const [vendoSemPedidos, setVendoSemPedidos] = useState(false);
+
+  // Só o filtro e o "Sem pedidos" dependem das contas: se falhar, a gestão da escala continua.
+  useEffect(() => {
+    let cancelado = false;
+    apiFetch<Publicador[]>("/api/admin/publicadores")
+      .then((lista) => !cancelado && setPublicadores(lista))
+      .catch(() => !cancelado && setErroPublicadores(true));
+    return () => {
+      cancelado = true;
+    };
+  }, []);
+
   useEffect(() => {
     if (!mes) {
       return;
@@ -77,8 +100,10 @@ export default function EscalaFinal() {
     let cancelado = false;
     setCarregando(true);
     setErro(null);
-    // A tela continua montada ao trocar de mês: dia escolhido e seleção são do mês anterior.
+    // A tela continua montada ao trocar de mês: dia, filtro e seleção são do mês anterior.
     setSecaoEscolhida(null);
+    setFiltradoId(null);
+    setVendoSemPedidos(false);
     setSelecionadoId(null);
     setEscolhendoDestino(false);
     setAviso(null);
@@ -192,6 +217,25 @@ export default function EscalaFinal() {
   const pedidos = lista.flatMap((c) => c.publicadores);
   const incompletas = lista.filter((c) => estadoVaga(c) === "incompleta").length;
   const excedentes = lista.filter((c) => estadoVaga(c) === "excesso").length;
+
+  const totais = totalPorPublicador(lista);
+  const semPedidos = publicadores && publicadoresSemPedido(publicadores, totais);
+  const filtrado = publicadores?.find((p) => p.id === filtradoId) ?? null;
+
+  function filtrar(publicadorId: string | null) {
+    setAviso(null);
+    limparSelecao();
+    setFiltradoId(publicadorId);
+  }
+
+  function escolherOndeColocar() {
+    // Vindo da lista da pessoa, o celular abre a grade no dia de onde ela sai.
+    if (filtrado) {
+      const origem = secoes.find((s) => s.celulas.some((c) => chaveCelula(c) === chaveOrigem));
+      setSecaoEscolhida(origem?.chave ?? null);
+    }
+    setEscolhendoDestino(true);
+  }
 
   function limparSelecao() {
     setSelecionadoId(null);
@@ -380,7 +424,7 @@ export default function EscalaFinal() {
 
       {faixaEnvio}
 
-      <dl className="grid grid-cols-3 gap-2 sm:gap-3">
+      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
         <Card className="gap-1 p-3">
           <dt className="text-sm text-muted-foreground">Pedidos</dt>
           <dd className="m-0 text-[1.5rem] font-bold tabular-nums">{pedidos.length}</dd>
@@ -393,13 +437,54 @@ export default function EscalaFinal() {
           <dt className="text-sm text-muted-foreground">Vagas com excesso</dt>
           <dd className="m-0 text-[1.5rem] font-bold tabular-nums">{excedentes}</dd>
         </Card>
+        <Card className="relative gap-1 p-3">
+          <dt className="text-sm text-muted-foreground">Sem pedidos</dt>
+          <dd className="m-0 text-[1.5rem] font-bold tabular-nums">
+            {semPedidos ? (
+              // O after estende o toque ao cartão inteiro.
+              <button
+                type="button"
+                aria-label={`Ver publicadores sem pedidos (${semPedidos.length})`}
+                onClick={() => setVendoSemPedidos(true)}
+                className="cursor-pointer text-primary underline underline-offset-4 outline-none after:absolute after:inset-0 after:rounded-[inherit] focus-visible:after:ring-[3px] focus-visible:after:ring-primary/50"
+              >
+                {semPedidos.length}
+              </button>
+            ) : (
+              "–"
+            )}
+          </dd>
+        </Card>
       </dl>
+
+      {publicadores && (
+        <FiltroPublicador publicadores={publicadores} totais={totais} escolhido={filtrado} onEscolher={filtrar} />
+      )}
+      {erroPublicadores && (
+        <Alert variant="destructive">
+          <AlertDescription>
+            Não foi possível carregar os publicadores: o filtro e a lista de quem está sem pedidos não estão
+            disponíveis. Recarregue a página para tentar de novo.
+          </AlertDescription>
+        </Alert>
+      )}
 
       <p role="status" className={cn("text-[0.95rem] font-semibold text-success", !aviso && "sr-only")}>
         {aviso}
       </p>
 
-      {telaLarga ? secoesComVaga.map(renderSecaoLarga) : renderCelular()}
+      {filtrado && modo !== "destino" ? (
+        <VagasDaPessoa
+          nome={filtrado.nome}
+          vagas={vagasDaPessoa(secoes, filtrado.id)}
+          selecionadoId={selecionadoId}
+          onTocarPedido={tocarPedido}
+        />
+      ) : telaLarga ? (
+        secoesComVaga.map(renderSecaoLarga)
+      ) : (
+        renderCelular()
+      )}
 
       {selecionado && (
         <>
@@ -459,7 +544,7 @@ export default function EscalaFinal() {
                       Excluir pedido
                     </Button>
                   </div>
-                  <Button type="button" size="lg" className="flex-1" onClick={() => setEscolhendoDestino(true)}>
+                  <Button type="button" size="lg" className="flex-1" onClick={escolherOndeColocar}>
                     Mover
                   </Button>
                 </div>
@@ -468,6 +553,13 @@ export default function EscalaFinal() {
           </div>
         </>
       )}
+
+      <ModalSemPedidos
+        mes={mes}
+        aberto={vendoSemPedidos}
+        publicadores={semPedidos ?? []}
+        onFechar={() => setVendoSemPedidos(false)}
+      />
 
       <ModalMover
         movimento={movimento}
@@ -523,6 +615,7 @@ export default function EscalaFinal() {
         onFechar={() => setEditandoNome(null)}
         onSalvo={({ id, nome, criancaOuIdoso }) => {
           setCelulas((atual) => (atual ? atualizarPessoa(atual, id, { publicadorNome: nome, criancaOuIdoso }) : atual));
+          setPublicadores((atual) => atual?.map((p) => (p.id === id ? { ...p, nome, criancaOuIdoso } : p)) ?? null);
           setEditandoNome(null);
         }}
       />
