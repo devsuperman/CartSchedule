@@ -34,9 +34,8 @@ export function ModalSemPedidos({
         {publicadores.length > 0 && (
           <ul className="max-h-[60vh] list-none overflow-y-auto p-0" aria-label="Publicadores sem pedidos">
             {publicadores.map((p) => (
-              <li key={p.id} className="border-t border-border py-2 first:border-t-0">
-                <span className="block font-medium">{p.nome}</span>
-                <span className="block text-[0.9rem] text-muted-foreground">{p.usuario ?? "Sem usuário"}</span>
+              <li key={p.id} className="border-t border-border py-2 font-medium first:border-t-0">
+                {p.nome}
               </li>
             ))}
           </ul>
