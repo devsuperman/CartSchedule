@@ -975,8 +975,8 @@ describe("EscalaFinal — filtro por publicador e sem pedidos", () => {
       within(screen.getByRole("list", { name: "Publicadores sem pedidos" }))
         .getAllByRole("listitem")
         .map((li) => li.textContent);
-    // Administrador também aparece.
-    expect(nomes()).toEqual(["Anaana.costa", "Gil Souzagilzinho"]);
+    // Só o nome, sem o usuário; administrador também aparece.
+    expect(nomes()).toEqual(["Ana", "Gil Souza"]);
     await user.keyboard("{Escape}");
 
     await filtrar(user, "dani", /^Dani/);
@@ -985,7 +985,7 @@ describe("EscalaFinal — filtro por publicador e sem pedidos", () => {
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: /^Excluir/ }));
 
     await user.click(await screen.findByRole("button", { name: "Ver publicadores sem pedidos (3)" }));
-    expect(nomes()).toContain("Danidani");
+    expect(nomes()).toContain("Dani");
   });
 
   it("adicionar alguém pelo + tira a pessoa dos sem pedidos", async () => {
